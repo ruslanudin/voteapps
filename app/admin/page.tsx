@@ -296,7 +296,7 @@ export default function AdminPage() {
     const reader = new FileReader()
     reader.onload = () => {
       updateReport('logo', String(reader.result))
-      setNotice('Logo berhasil dipilih. Tekan Simpan pengaturan.')
+      setNotice('Logo berhasil dipilih. Tekan Simpan semua untuk menerapkan perubahan.')
     }
     reader.readAsDataURL(file)
   }
@@ -670,7 +670,7 @@ export default function AdminPage() {
                 <label>MULAI<input type="datetime-local" value={data.settings.startDate} onChange={(event) => updateSettings('startDate', event.target.value)} /></label>
                 <label>SELESAI<input type="datetime-local" value={data.settings.endDate} onChange={(event) => updateSettings('endDate', event.target.value)} /></label>
                 <label className="span-2">STATUS<select value={data.settings.status} onChange={(event) => updateSettings('status', event.target.value)}><option value="draft">Draft</option><option value="active">Berlangsung</option><option value="closed">Ditutup</option></select></label>
-                <p className="admin-helper">Surat suara hanya terbuka saat status <strong>Berlangsung</strong>. Saat status diubah menjadi <strong>Ditutup</strong> dan disimpan, pemilihan berhenti untuk semua pemilih (termasuk yang terdaftar dan belum memilih), hasil final terbuka untuk siapa saja, serta tombol <strong>Berita acara PDF</strong> aktif di kanan atas. Identitas dokumen (logo sekolah, nomor, penanda tangan, dan NIP) diatur pada tab <strong>Berita Acara</strong>.</p>
+                <p className="admin-helper">Surat suara hanya terbuka saat status <strong>Berlangsung</strong>. Saat status diubah menjadi <strong>Ditutup</strong> dan disimpan, pemilihan berhenti untuk semua pemilih (termasuk yang terdaftar dan belum memilih), hasil final terbuka untuk siapa saja, serta tombol <strong>Berita Acara PDF</strong> aktif di kanan atas. Atur logo sekolah pada tab <strong>Sekolah</strong>, serta nomor dan penanda tangan dokumen pada tab <strong>Berita Acara</strong>.</p>
                 {data.settings.status === 'closed' && pendingCount > 0 && (
                   <p className="admin-helper admin-helper-warning">Status <strong>Ditutup</strong> aktif: {pendingCount} pemilih terdaftar belum memakai hak suaranya dan tidak bisa memilih lagi. Ubah kembali ke <strong>Berlangsung</strong> bila mereka masih perlu memilih, atau gunakan status pemilih di tab <strong>Pemilih</strong> untuk pencatatan manual.</p>
                 )}
@@ -685,6 +685,22 @@ export default function AdminPage() {
             <h2>Identitas sekolah</h2>
             <div className="admin-form-grid">
               <label className="span-2">NAMA SEKOLAH<input value={data.settings.schoolName} onChange={(event) => updateSettings('schoolName', event.target.value)} /></label>
+              <div className="span-2 report-logo-field">
+                <span className="report-field-label">LOGO SEKOLAH</span>
+                <div className="report-logo-row">
+                  <label className="report-logo-upload">
+                    {report.logo ? <img src={report.logo} alt="Logo sekolah" /> : <Upload size={18} />}
+                    <span>{report.logo ? 'Ganti logo' : 'Unggah logo'}</span>
+                    <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={(event) => uploadLogo(event.target.files?.[0])} />
+                  </label>
+                  <div className="report-logo-meta">
+                    <p>Logo tampil pada surat undangan dan kop berita acara. Gunakan PNG, JPG, atau SVG, maksimal 2 MB.</p>
+                    {report.logo && (
+                      <button className="admin-secondary" onClick={() => updateReport('logo', '')}><Trash2 size={14} /> Hapus logo</button>
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
           </section>
         )}
@@ -780,7 +796,7 @@ export default function AdminPage() {
             <div className="admin-card-heading">
               <div>
                 <h2>Berita acara &amp; PDF</h2>
-                <p>Identitas dokumen resmi yang dicetak dari dashboard admin.</p>
+                <p>Atur nomor dan penanda tangan dokumen resmi. Logo sekolah diatur pada tab Sekolah.</p>
               </div>
               <div className="admin-card-actions">
                 <button className="admin-secondary" onClick={() => saveReport()}><Save size={15} /> Simpan pengaturan</button>
@@ -788,22 +804,6 @@ export default function AdminPage() {
               </div>
             </div>
             <div className="admin-form-grid">
-              <div className="span-2 report-logo-field">
-                <span className="report-field-label">LOGO SEKOLAH</span>
-                <div className="report-logo-row">
-                  <label className="report-logo-upload">
-                    {report.logo ? <img src={report.logo} alt="Logo sekolah" /> : <Upload size={18} />}
-                    <span>{report.logo ? 'Ganti logo' : 'Unggah logo'}</span>
-                    <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={(event) => uploadLogo(event.target.files?.[0])} />
-                  </label>
-                  <div className="report-logo-meta">
-                    <p>Logo tampil di kop berita acara. Gunakan PNG, JPG, atau SVG (latar transparan lebih baik), maksimal 2 MB.</p>
-                    {report.logo && (
-                      <button className="admin-secondary" onClick={() => updateReport('logo', '')}><Trash2 size={14} /> Hapus logo</button>
-                    )}
-                  </div>
-                </div>
-              </div>
               <label className="span-2">NOMOR BERITA ACARA<input value={report.number} onChange={(event) => updateReport('number', event.target.value)} placeholder="01/BA-PANPUS/OSIS/2026" /></label>
               <label>TEMPAT<input value={report.place} onChange={(event) => updateReport('place', event.target.value)} placeholder="Contoh: Bandung" /></label>
               <label>TANGGAL<input type="date" value={report.date} onChange={(event) => updateReport('date', event.target.value)} /></label>
