@@ -746,7 +746,7 @@ export default function AdminPage() {
 
         {tab === 'candidates' && (
           <section className="admin-card">
-            <div className="admin-card-heading"><div><h2>Pasangan calon</h2><p>Isi nama, profil singkat, visi, dan program unggulan. Unggah foto ketua dan foto wakil secara terpisah, bukan foto gabungan.</p></div><button className="admin-secondary" onClick={addCandidate}><UserPlus size={15} /> Tambah paslon</button></div>
+            <div className="admin-card-heading"><div><h2>Pasangan calon</h2><p>Isi nama, kelas, slogan, visi, misi, dan program kerja. Unggah foto ketua dan foto wakil secara terpisah, bukan foto gabungan.</p></div><button className="admin-secondary" onClick={addCandidate}><UserPlus size={15} /> Tambah paslon</button></div>
             <div className="candidate-admin-list">
               {data.candidates.map((candidate, index) => (
                 <div className="candidate-admin-card" key={index}>
@@ -754,9 +754,13 @@ export default function AdminPage() {
                   <div className="admin-form-grid candidate-fields">
                     <label>CALON KETUA<input value={candidate.president} onChange={(event) => updateCandidate(index, 'president', event.target.value)} /></label>
                     <label>CALON WAKIL KETUA<input value={candidate.vice} onChange={(event) => updateCandidate(index, 'vice', event.target.value)} /></label>
-                    <label className="span-2">PROFIL<textarea value={candidate.profile} onChange={(event) => updateCandidate(index, 'profile', event.target.value)} /></label>
+                    <label>KELAS KETUA<input value={candidate.presidentClass ?? ''} onChange={(event) => updateCandidate(index, 'presidentClass', event.target.value)} /></label>
+                    <label>KELAS WAKIL<input value={candidate.viceClass ?? ''} onChange={(event) => updateCandidate(index, 'viceClass', event.target.value)} /></label>
+                    <label className="span-2">SLOGAN<input value={candidate.slogan ?? ''} onChange={(event) => updateCandidate(index, 'slogan', event.target.value)} /></label>
+                    <label className="span-2">PROFIL (opsional)<textarea value={candidate.profile} onChange={(event) => updateCandidate(index, 'profile', event.target.value)} /></label>
                     <label className="span-2">VISI<textarea value={candidate.vision} onChange={(event) => updateCandidate(index, 'vision', event.target.value)} /></label>
-                    <label className="span-2">PROGRAM UNGGULAN<textarea value={candidate.program} onChange={(event) => updateCandidate(index, 'program', event.target.value)} /></label>
+                    <label className="span-2">MISI (satu baris per poin)<textarea value={candidate.mission ?? ''} onChange={(event) => updateCandidate(index, 'mission', event.target.value)} /></label>
+                    <label className="span-2">PROGRAM KERJA (satu baris per poin)<textarea value={candidate.program} onChange={(event) => updateCandidate(index, 'program', event.target.value)} /></label>
                   </div>
                   <button className="admin-icon-button candidate-remove" aria-label="Hapus pasangan calon" onClick={() => removeCandidate(index)}><Trash2 size={15} /></button>
                 </div>

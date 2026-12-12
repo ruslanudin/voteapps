@@ -9,6 +9,12 @@ export type Candidate = {
   profile: string
   vision: string
   program: string
+  // Kolom tambahan (supabase/paslon-srmp-2026.sql). Opsional agar data lama
+  // dan data contoh tetap valid.
+  presidentClass?: string
+  viceClass?: string
+  slogan?: string
+  mission?: string
 }
 
 export type Voter = {

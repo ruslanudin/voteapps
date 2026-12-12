@@ -33,6 +33,14 @@ create table if not exists public.candidates (
   created_at timestamptz not null default now()
 );
 
+-- Kelas, slogan, dan misi paslon (ditambahkan kemudian; lihat
+-- supabase/paslon-srmp-2026.sql untuk data SRMP Soreang 2026).
+alter table public.candidates
+  add column if not exists president_class text not null default '',
+  add column if not exists vice_class text not null default '',
+  add column if not exists slogan text not null default '',
+  add column if not exists mission text not null default '';
+
 -- 3) Daftar pemilih & status suara
 create table if not exists public.voters (
   id text primary key,
