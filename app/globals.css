@@ -1403,3 +1403,42 @@ body { font-size: 16px; line-height: 1.55; }
   .paslon-read-short { display: inline; }
   .vote-section { margin-top: 22px; }
 }
+
+/* Admin pemilih: form tambah di atas, cari, dan halaman */
+.voter-add { margin: 0 0 14px; padding: 14px; border: 1px solid #e4ddf7; border-radius: 10px; background: #faf9ff; }
+.voter-add-title { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-bottom: 10px; color: #6249c7; font-size: 14px; }
+.voter-add-title strong { color: #302b40; font-size: 15px; }
+.voter-add-title span { color: #6e6785; font-size: 13px; }
+.voter-add-fields { display: grid; grid-template-columns: 150px minmax(0, 1fr) 110px 140px auto; align-items: end; gap: 10px; }
+.voter-add-fields label { display: flex; flex-direction: column; gap: 6px; min-width: 0; color: #5e5670; font-size: 12px; font-weight: 800; letter-spacing: .8px; }
+.voter-add-fields input { width: 100%; min-width: 0; min-height: 42px; border: 1px solid #e4e0ec; border-radius: 8px; padding: 9px 11px; color: #302b40; background: #fff; outline: none; font-size: 15px; font-weight: 500; letter-spacing: 0; }
+.voter-add-fields input:focus { border-color: #8c78e7; box-shadow: 0 0 0 3px #7054e81b; }
+.voter-add-fields input.token-input { font-family: ui-monospace, 'Courier New', monospace; letter-spacing: .12em; text-transform: uppercase; }
+.voter-add-token { display: flex; align-items: center; gap: 6px; }
+.voter-add-submit { min-height: 42px; padding: 0 16px; cursor: pointer; }
+.voter-add-error { margin: 10px 0 0; color: #b3261e; font-size: 14px; font-weight: 600; }
+.voter-search { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; }
+.voter-search-box { flex: 1; display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 12px; border: 1px solid #e4e0ec; border-radius: 8px; color: #8b8399; background: #fff; }
+.voter-search-box:focus-within { border-color: #8c78e7; box-shadow: 0 0 0 3px #7054e81b; }
+.voter-search-box input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: #302b40; font-size: 15px; }
+.voter-search-count { color: #6e6785; font-size: 14px; white-space: nowrap; }
+.voter-help { margin: 0 0 12px; }
+.voter-help summary { cursor: pointer; color: #6249c7; font-weight: 700; }
+.voter-help[open] summary { margin-bottom: 6px; }
+.voter-empty { margin: 0; padding: 18px 8px; color: #6e6785; font-size: 14px; text-align: center; }
+.voter-pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; color: #6e6785; font-size: 14px; }
+.voter-pager span { text-align: center; }
+.voter-pager button:disabled { opacity: .45; cursor: default; }
+@media (max-width: 900px) {
+  .voter-add-fields { grid-template-columns: 1fr 1fr; }
+  .voter-add-submit { grid-column: 1 / -1; }
+}
+@media (max-width: 600px) {
+  .voter-add { padding: 12px; }
+  .voter-add-fields input, .voter-search-box input { font-size: 16px; }
+  .voter-search { flex-wrap: wrap; gap: 6px; }
+  .voter-search-box { flex-basis: 100%; }
+  .voter-pager { flex-wrap: wrap; justify-content: center; }
+  .voter-pager span { order: -1; flex-basis: 100%; }
+}
+.voter-add-fields input.token-input::placeholder { font-family: inherit; letter-spacing: 0; text-transform: none; }
