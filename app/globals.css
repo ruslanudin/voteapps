@@ -893,3 +893,13 @@ body { font-size: 16px; line-height: 1.55; }
   .candidate-art { justify-content: flex-start; padding: 46px 0 20px; }
   .candidate-art .pair-photo, .candidate-art .portrait-pair { margin-top: 0; }
 }
+
+/* ===== Bingkai foto header mengikuti bentuk fotonya =====
+   Bingkai, sudut membulat, dan bayangan ada di foto itu sendiri, sehingga
+   tidak ada ruang kosong di kiri/kanan foto potret maupun lanskap. */
+.hero-photo { display: flex; align-items: center; justify-content: flex-end; min-width: 0; overflow: visible; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.hero-photo img { display: block; width: auto; height: auto; min-width: 0; max-width: 100%; max-height: 500px; object-fit: initial; border: 3px solid #ffffff38; border-radius: 16px; background: #00000026; box-shadow: 0 18px 40px #00000047; }
+@media (max-width: 600px) {
+  .hero-photo { justify-content: center; }
+  .hero-photo img { max-height: 70vh; border-radius: 14px; }
+}
