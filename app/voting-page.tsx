@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { ArrowRight, BadgeCheck, BarChart3, Check, ChevronRight, Clock3, Fingerprint, LockKeyhole, ShieldCheck, Users, Vote, X } from 'lucide-react'
 import {
   Candidate,
@@ -64,9 +64,23 @@ function PointList({ text }: { text: string }) {
 
 // Data publik pemilihan (termasuk status buka/tutup). Null bila jaringan
 // bermasalah; server tetap menjadi penentu terakhir boleh/tidaknya memilih.
-async function fetchElectionData(): Promise<PublicElection | null> {
+// Penyegaran berkala memakai versi tanpa foto; foto dari muatan sebelumnya
+// dipertahankan agar tidak diunduh ulang setiap 30 detik.
+function keepPhotos(next: PublicElection, previous: PublicElection | null): PublicElection {
+  if (!previous) return next
+  const previousByNumber = new Map(previous.candidates.map((candidate) => [candidate.number, candidate]))
+  return {
+    settings: { ...next.settings, headerPhoto: previous.settings.headerPhoto },
+    candidates: next.candidates.map((candidate) => {
+      const before = previousByNumber.get(candidate.number)
+      return { ...candidate, photo: before?.photo, vicePhoto: before?.vicePhoto, pairPhoto: before?.pairPhoto }
+    }),
+  }
+}
+
+async function fetchElectionData(lite = false): Promise<PublicElection | null> {
   try {
-    const response = await fetch('/api/election')
+    const response = await fetch(lite ? '/api/election?lite=1' : '/api/election')
     if (!response.ok) return null
     const data = await response.json()
     return data?.settings ? data : null
@@ -93,16 +107,28 @@ export default function VotingPage({ initialElection, serverNow }: { initialElec
   async function refreshElection() {
     const data = await fetchElectionData()
     setServerReachable(Boolean(data))
-    if (data) setElection(data)
+    if (data) {
+      hasPhotos.current = true
+      setElection(data)
+    }
   }
 
+  // Foto lengkap sudah ada bila halaman dimuat dari server dengan data.
+  const hasPhotos = useRef(Boolean(initialElection))
   useEffect(() => {
     let active = true
     const load = async () => {
-      const data = await fetchElectionData()
+      const lite = hasPhotos.current
+      const data = await fetchElectionData(lite)
       if (!active) return
       setServerReachable(Boolean(data))
-      if (data) setElection(data)
+      if (!data) return
+      if (lite) {
+        setElection((previous) => keepPhotos(data, previous))
+      } else {
+        hasPhotos.current = true
+        setElection(data)
+      }
     }
     void load()
     // Panel pemilih ikut terkunci sendiri bila panitia menutup pemilihan saat
@@ -256,16 +282,29 @@ export default function VotingPage({ initialElection, serverNow }: { initialElec
 
       {serverReachable === false && <div className="prototype-note" role="status"><span className="note-dot" /><span><strong>Koneksi ke server pemilihan terputus.</strong> Data di bawah mungkin belum yang terbaru. Muat ulang halaman, atau hubungi panitia bila masih gagal.</span></div>}
 
-      <section className="hero" id="home">
-        <div className="hero-copy"><div className="eyebrow"><span className="live-pulse" />{election.settings.eventTitle}</div><h1>Satu suara untuk<br /><em>masa depan kita.</em></h1><p>Pilih pasangan calon yang paling mewakili harapanmu. Suaramu adalah bagian dari perubahan.</p><div className="hero-meta"><span><Users size={15} /> Seluruh siswa</span><span><ShieldCheck size={15} /> Pilihan dirahasiakan</span></div></div>
-        <aside className="countdown-card"><div className="countdown-label"><Clock3 size={15} /> {countdownLabel}</div>{units.length ? <div className="countdown" role="timer" aria-live="off">{units.map((unit, index) => <Fragment key={unit.label}>{index > 0 ? <span>:</span> : null}<div><strong>{unit.value}</strong><small>{unit.label}</small></div></Fragment>)}</div> : <p className="countdown-note">{countdownNote}</p>}<div className="countdown-foot"><span className={`status-pill ${votingOpen ? '' : 'is-closed'}`}><span />{votingOpen ? 'SEDANG BERLANGSUNG' : status === 'closed' ? 'SUDAH DITUTUP' : 'BELUM DIBUKA'}</span>{scheduleText ? <span>{scheduleText}</span> : null}</div></aside>
-        <div className="hero-orb orb-one" /><div className="hero-orb orb-two" />
-      </section>
+      {(() => {
+        const heroCopy = <div className="hero-copy"><div className="eyebrow"><span className="live-pulse" />{election.settings.eventTitle}</div><h1>Satu suara untuk<br /><em>masa depan kita.</em></h1><p>Pilih pasangan calon yang paling mewakili harapanmu. Suaramu adalah bagian dari perubahan.</p><div className="hero-meta"><span><Users size={15} /> Seluruh siswa</span><span><ShieldCheck size={15} /> Pilihan dirahasiakan</span></div></div>
+        const countdownCard = <aside className="countdown-card"><div className="countdown-label"><Clock3 size={15} /> {countdownLabel}</div>{units.length ? <div className="countdown" role="timer" aria-live="off">{units.map((unit, index) => <Fragment key={unit.label}>{index > 0 ? <span>:</span> : null}<div><strong>{unit.value}</strong><small>{unit.label}</small></div></Fragment>)}</div> : <p className="countdown-note">{countdownNote}</p>}<div className="countdown-foot"><span className={`status-pill ${votingOpen ? '' : 'is-closed'}`}><span />{votingOpen ? 'SEDANG BERLANGSUNG' : status === 'closed' ? 'SUDAH DITUTUP' : 'BELUM DIBUKA'}</span>{scheduleText ? <span>{scheduleText}</span> : null}</div></aside>
+        const headerPhoto = election.settings.headerPhoto
+        return headerPhoto ? (
+          <section className="hero has-photo" id="home">
+            <div className="hero-main">{heroCopy}{countdownCard}</div>
+            <figure className="hero-photo"><img src={headerPhoto} alt={`Foto ${election.settings.eventTitle}`} /></figure>
+            <div className="hero-orb orb-one" /><div className="hero-orb orb-two" />
+          </section>
+        ) : (
+          <section className="hero" id="home">
+            {heroCopy}
+            {countdownCard}
+            <div className="hero-orb orb-one" /><div className="hero-orb orb-two" />
+          </section>
+        )
+      })()}
 
       <section className="content-grid" id="pemilihan">
         <div className="candidates-section"><div className="section-heading"><div><div className="eyebrow muted">KENALI PILIHANMU</div><h2>Pasangan calon</h2></div><span className="candidate-count">{candidates.length} PASLON</span></div>
           <div className="candidate-list">{candidates.map((candidate) => <article className={`candidate-card ${selected?.number === candidate.number ? 'is-selected' : ''}`} key={candidate.number}>
-            <div className={`candidate-art ${candidate.color}`}><span className="candidate-number">{candidate.number}</span><div className="portrait-pair"><div className="portrait-cell"><div className="portrait portrait-a">{candidate.photo ? <img className="portrait-photo" src={candidate.photo} alt={`Foto calon ketua paslon ${candidate.number}`} /> : <span>{candidate.initials || initialsOf(candidate.president)}</span>}</div><span className="portrait-role">KETUA</span></div><div className="portrait-cell"><div className="portrait portrait-b">{candidate.vicePhoto ? <img className="portrait-photo" src={candidate.vicePhoto} alt={`Foto calon wakil ketua paslon ${candidate.number}`} /> : <span>{initialsOf(candidate.vice)}</span>}</div><span className="portrait-role">WAKIL</span></div></div><span className="portrait-caption">FOTO KETUA &amp; WAKIL KETUA</span></div>
+            <div className={`candidate-art ${candidate.color}`}><span className="candidate-number">{candidate.number}</span>{candidate.pairPhoto ? <><div className="pair-photo"><img src={candidate.pairPhoto} alt={`Foto paslon ${candidate.number}: ${candidate.president} dan ${candidate.vice}`} /></div><span className="portrait-caption">FOTO PASLON</span></> : <><div className="portrait-pair"><div className="portrait-cell"><div className="portrait portrait-a">{candidate.photo ? <img className="portrait-photo" src={candidate.photo} alt={`Foto calon ketua paslon ${candidate.number}`} /> : <span>{candidate.initials || initialsOf(candidate.president)}</span>}</div><span className="portrait-role">KETUA</span></div><div className="portrait-cell"><div className="portrait portrait-b">{candidate.vicePhoto ? <img className="portrait-photo" src={candidate.vicePhoto} alt={`Foto calon wakil ketua paslon ${candidate.number}`} /> : <span>{initialsOf(candidate.vice)}</span>}</div><span className="portrait-role">WAKIL</span></div></div><span className="portrait-caption">FOTO KETUA &amp; WAKIL KETUA</span></>}</div>
             <div className="candidate-info"><div className="candidate-names"><div><span className="role-label">CALON KETUA</span><h3>{candidate.president}</h3>{candidate.presidentClass ? <span className="candidate-class">Kelas {candidate.presidentClass}</span> : null}</div><div><span className="role-label">CALON WAKIL KETUA</span><h3>{candidate.vice}</h3>{candidate.viceClass ? <span className="candidate-class">Kelas {candidate.viceClass}</span> : null}</div></div>{candidate.slogan ? <p className="candidate-slogan">&ldquo;{candidate.slogan}&rdquo;</p> : null}{candidate.profile ? <div className="candidate-profile"><span className="vision-label">PROFIL</span><p>{candidate.profile}</p></div> : null}<div className="candidate-vision"><span className="vision-label">VISI</span><p>{candidate.vision}</p></div>{candidate.mission ? <div className="programs"><span className="vision-label">MISI</span><PointList text={candidate.mission} /></div> : null}{candidate.program ? <div className="programs"><span className="vision-label">PROGRAM KERJA</span><PointList text={candidate.program} /></div> : null}<button className={`choose-button ${selected?.number === candidate.number ? 'chosen' : ''}`} onClick={() => { if (!votingOpen) { setMessage(unavailableMessage); return } setSelected(candidate); setMessage('') }} disabled={!verified || cast || !votingOpen} aria-pressed={selected?.number === candidate.number}>{selected?.number === candidate.number ? <><Check size={16} /> Terpilih</> : <>Pilih pasangan <ArrowRight size={16} /></>}</button></div>
           </article>)}</div>
         </div>

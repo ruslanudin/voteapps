@@ -37,7 +37,7 @@ export async function GET(request: Request) {
     if (!withPhotos) {
       data.tally.rows = data.tally.rows.map((row) => ({
         ...row,
-        candidate: { ...row.candidate, photo: undefined, vicePhoto: undefined },
+        candidate: { ...row.candidate, photo: undefined, vicePhoto: undefined, pairPhoto: undefined },
       }))
     }
 

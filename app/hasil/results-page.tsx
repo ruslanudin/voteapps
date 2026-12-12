@@ -63,7 +63,7 @@ export default function ResultsPage({ initialSettings }: { initialSettings: Elec
   const [lockMessage, setLockMessage] = useState('')
   const [themeName, setThemeName] = useState<ElectionSettings['theme']>((initialSettings ?? defaultElectionSettings).theme)
   // Foto calon diambil sekali saja; polling 3 detik berikutnya berjalan tanpa foto.
-  const [photos, setPhotos] = useState<Record<string, { photo?: string; vicePhoto?: string }>>({})
+  const [photos, setPhotos] = useState<Record<string, { photo?: string; vicePhoto?: string; pairPhoto?: string }>>({})
   const photosLoaded = useRef(false)
   // Status "closed" membuat hasil final terbuka untuk umum, jadi polling tidak
   // perlu secepat saat suara masih berjalan.
@@ -86,9 +86,9 @@ export default function ResultsPage({ initialSettings }: { initialSettings: Elec
       setNow(new Date())
       if (withPhotos) {
         photosLoaded.current = true
-        const next: Record<string, { photo?: string; vicePhoto?: string }> = {}
+        const next: Record<string, { photo?: string; vicePhoto?: string; pairPhoto?: string }> = {}
         for (const row of json.tally.rows as { candidate: Candidate }[]) {
-          next[row.candidate.number] = { photo: row.candidate.photo, vicePhoto: row.candidate.vicePhoto }
+          next[row.candidate.number] = { photo: row.candidate.photo, vicePhoto: row.candidate.vicePhoto, pairPhoto: row.candidate.pairPhoto }
         }
         setPhotos(next)
       }
@@ -245,6 +245,19 @@ export default function ResultsPage({ initialSettings }: { initialSettings: Elec
                         </span>
                       </div>
                       <div className="rk-figures">
+                        {/* Foto gabungan dipakai bila panitia tidak mengunggah foto masing-masing. */}
+                        {photos[row.candidate.number]?.pairPhoto && !photos[row.candidate.number]?.photo && !photos[row.candidate.number]?.vicePhoto ? (
+                          <figure className="rk-figure">
+                            <span className="rk-avatar is-pair">
+                              <img
+                                src={photos[row.candidate.number]?.pairPhoto}
+                                alt={`Foto paslon ${row.candidate.number}`}
+                              />
+                            </span>
+                            <figcaption>PASLON</figcaption>
+                          </figure>
+                        ) : (
+                          <>
                         <figure className="rk-figure">
                           <span className="rk-avatar">
                             {photos[row.candidate.number]?.photo ? (
@@ -271,6 +284,8 @@ export default function ResultsPage({ initialSettings }: { initialSettings: Elec
                           </span>
                           <figcaption>WAKIL</figcaption>
                         </figure>
+                          </>
+                        )}
                       </div>
                     </div>
                   )

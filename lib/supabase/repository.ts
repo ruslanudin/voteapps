@@ -20,6 +20,8 @@ type SettingsRow = {
   end_date: string
   status: ElectionSettings['status']
   theme: ElectionSettings['theme']
+  // Opsional: baru ada setelah supabase/foto-header-paslon.sql dijalankan.
+  header_photo?: string | null
   // Kolom berita acara bersifat opsional agar tetap aman bila migrasi
   // supabase/report-settings.sql belum dijalankan.
   logo?: string | null
@@ -43,6 +45,8 @@ type CandidateRow = {
   initials: string
   photo: string | null
   vice_photo: string | null
+  // Opsional: baru ada setelah supabase/foto-header-paslon.sql dijalankan.
+  pair_photo?: string | null
   profile: string
   vision: string
   program: string
@@ -73,6 +77,7 @@ function mapSettings(row: SettingsRow | null): ElectionSettings {
     endDate: row.end_date,
     status: row.status,
     theme: row.theme,
+    headerPhoto: row.header_photo ?? '',
   }
 }
 
@@ -102,6 +107,7 @@ function mapCandidate(row: CandidateRow): Candidate {
     initials: row.initials,
     photo: row.photo ?? undefined,
     vicePhoto: row.vice_photo ?? undefined,
+    pairPhoto: row.pair_photo ?? undefined,
     profile: row.profile,
     vision: row.vision,
     program: row.program,
@@ -175,7 +181,19 @@ export async function getPublicSettings(): Promise<ElectionSettings> {
   const db = getSupabaseAdmin()
   const { data, error } = await db.from('settings').select('*').eq('id', 1).maybeSingle<SettingsRow>()
   if (error) throw new Error(`Gagal memuat pengaturan: ${error.message}`)
-  return mapSettings(data)
+  // Halaman hasil tidak memakai foto header; jangan ikut dikirim.
+  const { headerPhoto: _headerPhoto, ...settings } = mapSettings(data)
+  return settings
+}
+
+// Versi ringan data publik untuk penyegaran status berkala di halaman
+// pemilih: tanpa foto, karena foto sudah dimuat saat halaman dibuka.
+export function withoutPhotos(election: { settings: ElectionSettings; candidates: Candidate[] }) {
+  const { headerPhoto: _headerPhoto, ...settings } = election.settings
+  return {
+    settings,
+    candidates: election.candidates.map(({ photo: _photo, vicePhoto: _vicePhoto, pairPhoto: _pairPhoto, ...rest }) => rest),
+  }
 }
 
 // Data lengkap untuk dashboard admin.
@@ -219,6 +237,7 @@ type CandidateRowInput = {
   initials: string
   photo: string | null
   vice_photo: string | null
+  pair_photo: string | null
   profile: string
   vision: string
   program: string
@@ -265,6 +284,7 @@ function normalizeCandidates(candidates: Candidate[] | undefined): CandidateRowI
       initials: candidate.initials ?? '',
       photo: candidate.photo ?? null,
       vice_photo: candidate.vicePhoto ?? null,
+      pair_photo: candidate.pairPhoto || null,
       profile: candidate.profile ?? '',
       vision: candidate.vision ?? '',
       program: candidate.program ?? '',
@@ -315,11 +335,11 @@ function normalizeVoters(voters: Voter[] | undefined): VoterRowInput[] {
   return rows
 }
 
-function isMissingDetailColumn(message: string): boolean {
-  return (
-    CANDIDATE_DETAIL_COLUMNS.some((column) => message.includes(column)) &&
-    /does not exist|could not find/i.test(message)
-  )
+const PHOTO_SQL_MESSAGE =
+  'Kolom foto header dan foto gabungan paslon belum ada di database. Jalankan supabase/foto-header-paslon.sql di Supabase SQL Editor, lalu simpan ulang.'
+
+function isMissingColumn(message: string, columns: readonly string[]): boolean {
+  return columns.some((column) => message.includes(column)) && /does not exist|could not find/i.test(message)
 }
 
 async function deleteMissingRows(
@@ -346,7 +366,7 @@ export async function saveFullElection(data: ElectionData): Promise<void> {
   const candidates = normalizeCandidates(data.candidates)
   const voters = normalizeVoters(data.voters)
 
-  const { error: settingsError } = await db.from('settings').upsert({
+  const settingsRow: Record<string, unknown> = {
     id: 1,
     school_name: settings.schoolName,
     event_title: settings.eventTitle,
@@ -354,29 +374,47 @@ export async function saveFullElection(data: ElectionData): Promise<void> {
     end_date: settings.endDate,
     status: settings.status,
     theme: settings.theme,
-  })
+    header_photo: settings.headerPhoto || null,
+  }
+  let { error: settingsError } = await db.from('settings').upsert(settingsRow)
+  // Database yang belum menjalankan supabase/foto-header-paslon.sql belum
+  // punya kolom foto header: simpan tanpa kolom itu bila fotonya kosong.
+  if (settingsError && isMissingColumn(settingsError.message, ['header_photo'])) {
+    if (settings.headerPhoto) throw new ElectionValidationError(PHOTO_SQL_MESSAGE)
+    delete settingsRow.header_photo
+    ;({ error: settingsError } = await db.from('settings').upsert(settingsRow))
+  }
   if (settingsError) throw new Error(`Gagal menyimpan pengaturan: ${settingsError.message}`)
 
   // Pasangan calon: upsert berdasarkan nomor paslon (unik), lalu hapus sisanya.
-  let { error: candidateUpsertError } = await db
-    .from('candidates')
-    .upsert(candidates, { onConflict: 'number' })
-  // Database yang belum menjalankan supabase/paslon-srmp-2026.sql belum punya
-  // kolom kelas/slogan/misi. Simpan tanpa kolom itu bila semuanya kosong;
-  // bila ada isinya, minta panitia menjalankan file SQL agar tidak hilang.
-  if (candidateUpsertError && isMissingDetailColumn(candidateUpsertError.message)) {
-    const hasDetails = candidates.some((row) => CANDIDATE_DETAIL_COLUMNS.some((column) => row[column]))
-    if (hasDetails) {
-      throw new ElectionValidationError(
-        'Kolom kelas, slogan, dan misi belum ada di database. Jalankan supabase/paslon-srmp-2026.sql di Supabase SQL Editor, lalu simpan ulang.',
-      )
+  // Database lama mungkin belum punya kolom kelas/slogan/misi
+  // (supabase/paslon-srmp-2026.sql) atau foto gabungan
+  // (supabase/foto-header-paslon.sql). Kolom yang belum ada dilewati bila
+  // isinya kosong; bila ada isinya, panitia diminta menjalankan file SQL-nya.
+  let candidateRows: Partial<CandidateRowInput>[] = candidates
+  let { error: candidateUpsertError } = await db.from('candidates').upsert(candidateRows, { onConflict: 'number' })
+  for (let attempt = 0; candidateUpsertError && attempt < 2; attempt += 1) {
+    const message = candidateUpsertError.message
+    let dropped: readonly (keyof CandidateRowInput)[] = []
+    if (isMissingColumn(message, CANDIDATE_DETAIL_COLUMNS)) {
+      if (candidates.some((row) => CANDIDATE_DETAIL_COLUMNS.some((column) => row[column]))) {
+        throw new ElectionValidationError(
+          'Kolom kelas, slogan, dan misi belum ada di database. Jalankan supabase/paslon-srmp-2026.sql di Supabase SQL Editor, lalu simpan ulang.',
+        )
+      }
+      dropped = CANDIDATE_DETAIL_COLUMNS
+    } else if (isMissingColumn(message, ['pair_photo'])) {
+      if (candidates.some((row) => row.pair_photo)) throw new ElectionValidationError(PHOTO_SQL_MESSAGE)
+      dropped = ['pair_photo']
+    } else {
+      break
     }
-    const basicRows = candidates.map((row) => {
-      const copy: Partial<CandidateRowInput> = { ...row }
-      for (const column of CANDIDATE_DETAIL_COLUMNS) delete copy[column]
+    candidateRows = candidateRows.map((row) => {
+      const copy = { ...row }
+      for (const column of dropped) delete copy[column]
       return copy
     })
-    ;({ error: candidateUpsertError } = await db.from('candidates').upsert(basicRows, { onConflict: 'number' }))
+    ;({ error: candidateUpsertError } = await db.from('candidates').upsert(candidateRows, { onConflict: 'number' }))
   }
   if (candidateUpsertError) {
     throw new Error(`Gagal menyimpan pasangan calon: ${candidateUpsertError.message}`)

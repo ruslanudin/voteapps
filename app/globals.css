@@ -846,3 +846,44 @@ body { font-size: 16px; line-height: 1.55; }
   .rk-foot { font-size: 14px; }
   .admin-reset { font-size: 0; }
 }
+
+/* ===== Foto header event (opsional, diatur di admin) ===== */
+.hero.has-photo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 42%); align-items: center; gap: 32px; padding: 34px 36px; }
+.hero-main { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 26px; min-width: 0; }
+.hero.has-photo .countdown-card { width: min(100%, 340px); }
+.hero-photo { position: relative; z-index: 1; margin: 0; overflow: hidden; border: 1px solid #ffffff2e; border-radius: 14px; background: #00000026; box-shadow: 0 18px 40px #0000003d; }
+.hero-photo img { display: block; width: 100%; height: auto; max-height: 540px; object-fit: contain; }
+@media (max-width: 760px) {
+  .hero.has-photo { grid-template-columns: minmax(0, 1fr) 40%; gap: 20px; padding: 26px 22px; }
+}
+@media (max-width: 600px) {
+  .hero.has-photo { grid-template-columns: 1fr; gap: 20px; padding: 16px 16px 22px; }
+  .hero.has-photo .hero-photo { order: -1; }
+  .hero-photo img { max-height: 72vh; }
+  .hero.has-photo .hero-main { padding: 0 6px; }
+  .hero.has-photo .countdown-card { width: 100%; }
+}
+
+/* ===== Foto gabungan paslon pada kartu pemilih ===== */
+.pair-photo { width: calc(100% - 24px); max-width: 260px; margin-top: 30px; overflow: hidden; border: 3px solid #ffffffb3; border-radius: 12px; background: #fff; box-shadow: 0 6px 16px #28362d1f; }
+.pair-photo img { display: block; width: 100%; height: auto; max-height: 300px; object-fit: cover; }
+@media (max-width: 600px) {
+  .pair-photo { max-width: 320px; margin-top: 26px; }
+  .pair-photo img { max-height: 360px; }
+}
+
+/* ===== Admin: unggah foto header & foto paslon ===== */
+.header-photo-field { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.header-photo-label { color: #5e5670; font-size: 12px; font-weight: 800; letter-spacing: .9px; }
+.header-photo-preview { display: block; max-width: 100%; max-height: 260px; border: 1px solid #e4e0ec; border-radius: 10px; object-fit: contain; background: #f7f5fb; }
+.header-photo-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-form-grid label.header-photo-upload { position: relative; flex-direction: row; align-items: center; gap: 7px; color: #6249c7; font-size: 14px; letter-spacing: 0; cursor: pointer; }
+.admin-form-grid label.header-photo-upload input { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+@media (min-width: 581px) { .candidate-admin-card { grid-template-columns: 104px minmax(0, 1fr); } }
+@media (max-width: 580px) { .candidate-admin-number { flex-wrap: wrap; align-items: flex-start; } }
+.candidate-photo-slot { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.candidate-photo-upload.is-pair { width: 96px; }
+.candidate-photo-upload.is-pair img { width: 96px; height: 96px; }
+.photo-remove { border: 0; padding: 2px 6px; color: #b3425b; background: none; font-size: 13px; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.rk-avatar.is-pair { width: 96px; }
+@media (max-width: 560px) { .rk-avatar.is-pair { width: 72px; } }
