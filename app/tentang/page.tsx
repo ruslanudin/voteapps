@@ -15,8 +15,8 @@ export const dynamic = 'force-dynamic'
 const STEPS = [
   { title: 'Siapkan NISN dan token', text: 'Siapkan NISN (atau NIS) dan token 6 karakter yang tercetak di surat undanganmu.' },
   { title: 'Buka surat suara', text: 'Saat pemilihan dibuka, buka halaman Pemilihan, masukkan NISN dan token, lalu tekan Lanjutkan.' },
-  { title: 'Pilih paslon', text: 'Baca visi, misi, dan program kerja setiap paslon, lalu tekan Pilih pasangan pada pilihanmu.' },
-  { title: 'Kirim suara', text: 'Periksa pilihanmu di jendela konfirmasi, lalu tekan Ya, kirim suara. Setiap siswa hanya bisa memilih satu kali.' },
+  { title: 'Pilih paslon', text: 'Surat suara berisi semua paslon langsung terbuka. Ketuk kartu paslon pilihanmu. Visi dan misi bisa dibaca lewat tombol Visi & misi di bawah kartu.' },
+  { title: 'Kirim suara', text: 'Tekan Kirim suara, periksa pilihanmu di jendela konfirmasi, lalu tekan Ya, kirim suara. Setiap siswa hanya bisa memilih satu kali.' },
 ]
 
 export default async function Page() {

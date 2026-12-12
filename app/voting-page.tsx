@@ -3,6 +3,8 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import InstallPrompt from './install-prompt'
 import SiteFooter from './site-footer'
+import BallotScreen from './ballot-screen'
+import { PointList, initialsOf } from './candidate-text'
 import { ArrowRight, BadgeCheck, BarChart3, Check, ChevronRight, Clock3, Fingerprint, LockKeyhole, ShieldCheck, Users, Vote, X } from 'lucide-react'
 import {
   Candidate,
@@ -19,51 +21,7 @@ import { countdownUnits, formatSchedule, parseWibDateTime, schedulePhase } from 
 // jadi halaman pemilih menyegarkan statusnya secara berkala.
 const STATUS_POLL_INTERVAL = 30000
 
-// Inisial nama dipakai sebagai pengganti foto bila panitia belum mengunggahnya.
-function initialsOf(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((word) => word[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase()
-}
-
 type PublicElection = { settings: ElectionSettings; candidates: Candidate[] }
-
-// Teks misi dan program kerja ditulis satu poin per baris, diawali nomor
-// ("1. ..."). Baris tanpa nomor di bawah sebuah poin menjadi penjelasannya,
-// sehingga baris bernomor tampil tebal sebagai nama program.
-function parsePoints(text: string): { title: string; details: string[] }[] {
-  const points: { title: string; details: string[] }[] = []
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim()
-    if (!line) continue
-    const numbered = line.match(/^\d+[.)]\s*(.*)$/)
-    if (numbered || points.length === 0) {
-      points.push({ title: numbered ? numbered[1] : line, details: [] })
-    } else {
-      points[points.length - 1].details.push(line.replace(/^[-•]\s*/, ''))
-    }
-  }
-  return points
-}
-
-function PointList({ text }: { text: string }) {
-  const points = parsePoints(text)
-  if (points.length <= 1 && !/^\s*\d+[.)]/.test(text)) return <p>{text}</p>
-  return (
-    <ol className="point-list">
-      {points.map((point, index) => (
-        <li key={index}>
-          {point.details.length ? <strong>{point.title}</strong> : point.title}
-          {point.details.map((detail, detailIndex) => <span key={detailIndex} className="point-detail">{detail}</span>)}
-        </li>
-      ))}
-    </ol>
-  )
-}
 
 // Data publik pemilihan (termasuk status buka/tutup). Null bila jaringan
 // bermasalah; server tetap menjadi penentu terakhir boleh/tidaknya memilih.
@@ -99,6 +57,8 @@ export default function VotingPage({ initialElection, serverNow }: { initialElec
   const [verified, setVerified] = useState(false)
   const [selected, setSelected] = useState<Candidate | null>(null)
   const [cast, setCast] = useState(false)
+  const [ballotOpen, setBallotOpen] = useState(false)
+  const [voteError, setVoteError] = useState('')
   const [message, setMessage] = useState('')
   // Data awal datang dari server bersama halaman. Bila server gagal membacanya,
   // halaman menunggu data dari API tanpa pernah menampilkan data contoh.
@@ -245,6 +205,8 @@ export default function VotingPage({ initialElection, serverNow }: { initialElec
     const result = await response.json()
     if (result.ok) {
       setVerified(true)
+      setVoteError('')
+      setBallotOpen(true)
       setMessage(`Identitas ${result.name} siap untuk pemilihan.`)
     } else if (result.reason === 'not_open') {
       setVerified(false)
@@ -280,6 +242,8 @@ export default function VotingPage({ initialElection, serverNow }: { initialElec
       setCast(true)
       setSelected(null)
       setMessage('Pilihan berhasil dicatat.')
+      // Surat suara tertutup; arahkan pemilih ke kartu ucapan terima kasih.
+      window.setTimeout(() => document.querySelector('.voting-panel')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 60)
     } else if (result.reason === 'not_open') {
       setVerified(false)
       setSelected(null)
@@ -297,6 +261,8 @@ export default function VotingPage({ initialElection, serverNow }: { initialElec
       setVerified(false)
       setMessage('Pemilih ini sudah menggunakan hak suaranya.')
     } else {
+      setSelected(null)
+      setVoteError('Suara belum terkirim karena koneksi bermasalah. Periksa internet lalu tekan Kirim suara lagi.')
       setMessage('Gagal mencatat suara. Coba lagi.')
     }
   }
@@ -359,7 +325,7 @@ export default function VotingPage({ initialElection, serverNow }: { initialElec
         </div>
 
         <aside className="voting-panel"><div className="panel-heading"><span className="panel-icon"><Fingerprint size={18} /></span><div><h2>Hak pilihmu</h2><p>Verifikasi sebelum memilih</p></div></div>
-          {cast ? <div className="success-state"><div className="success-icon"><Check size={24} /></div><h3>Terima kasih sudah memilih!</h3><p>Suaramu sudah tercatat. Pilihanmu bersifat rahasia.</p><div className="receipt"><span><BadgeCheck size={16} /> STATUS</span><strong>SUDAH MEMILIH</strong></div><a className="success-results" href="/hasil">Lihat realcount <ArrowRight size={14} /></a></div> : !votingOpen ? <div className="vote-closed" role="status"><div className="vote-closed-icon"><LockKeyhole size={20} /></div><h3>{votingUnavailableTitle(status)}</h3><p>{unavailableMessage}</p><a className="vote-closed-link" href="/hasil">Lihat hasil <ArrowRight size={13} /></a></div> : verified ? <div className="verified-state"><div className="verified-banner"><BadgeCheck size={17} /><span>Identitas siap</span></div><div className="student-summary"><span className="summary-label">NOMOR IDENTITAS</span><strong>{studentId.replace(/.(?=.{3})/g, '•')}</strong><small>Pastikan pasangan pilihanmu sudah benar.</small></div><div className="vote-selection"><span className="summary-label">PILIHANMU</span>{selected ? <div className="selection-value"><span className="selection-number">{selected.number}</span><strong>{selected.president}<small> & {selected.vice}</small></strong></div> : <div className="selection-empty">Pilih salah satu pasangan calon</div>}</div><button className="submit-vote" onClick={submitVote} disabled={!selected}>Kirim suara <ArrowRight size={16} /></button><button className="change-student" onClick={() => { setVerified(false); setStudentId(''); setToken(''); setMessage('') }}>Ganti identitas</button></div> : <form className="verify-form" onSubmit={verifyStudent}><p className="form-intro">Masukkan identitas sekolah dan token dari surat undangan untuk membuka surat suara.</p><label htmlFor="id-number">JENIS IDENTITAS</label><div className="id-toggle" role="group" aria-label="Pilih jenis identitas"><button type="button" className={idType === 'NISN' ? 'selected' : ''} onClick={() => setIdType('NISN')}>NISN</button><button type="button" className={idType === 'NIS' ? 'selected' : ''} onClick={() => setIdType('NIS')}>NIS</button><button type="button" className={idType === 'Manual' ? 'selected' : ''} onClick={() => setIdType('Manual')}>Manual</button></div><label htmlFor="id-number">{idType === 'Manual' ? 'NAMA / KODE PEMILIH' : `NOMOR ${idType}`}</label><input id="id-number" value={studentId} onChange={(event) => setStudentId(event.target.value)} placeholder={idType === 'NISN' ? 'Masukkan 10 digit NISN' : idType === 'NIS' ? 'Masukkan nomor induk siswa' : 'Nama atau kode dari panitia'} required autoComplete="off" /><label htmlFor="voter-token">TOKEN UNDANGAN</label><input id="voter-token" value={token} onChange={(event) => setToken(event.target.value.toUpperCase())} placeholder="6 karakter pada surat undangan" maxLength={16} spellCheck={false} required autoComplete="off" /><div className="privacy-hint"><LockKeyhole size={15} /><span>Identitas dan token undangan hanya dipakai memverifikasi hak pilih dan tidak ditampilkan ke publik.</span></div><button className="verify-button" type="submit">Lanjutkan <ArrowRight size={16} /></button>{message && <p className="form-message" role="status">{message}</p>}</form>}
+          {cast ? <div className="success-state"><div className="success-icon"><Check size={24} /></div><h3>Terima kasih sudah memilih!</h3><p>Suaramu sudah tercatat. Pilihanmu bersifat rahasia.</p><div className="receipt"><span><BadgeCheck size={16} /> STATUS</span><strong>SUDAH MEMILIH</strong></div><a className="success-results" href="/hasil">Lihat realcount <ArrowRight size={14} /></a></div> : !votingOpen ? <div className="vote-closed" role="status"><div className="vote-closed-icon"><LockKeyhole size={20} /></div><h3>{votingUnavailableTitle(status)}</h3><p>{unavailableMessage}</p><a className="vote-closed-link" href="/hasil">Lihat hasil <ArrowRight size={13} /></a></div> : verified ? <div className="verified-state"><div className="verified-banner"><BadgeCheck size={17} /><span>Identitas siap</span></div><div className="student-summary"><span className="summary-label">NOMOR IDENTITAS</span><strong>{studentId.replace(/.(?=.{3})/g, '•')}</strong><small>Pastikan pasangan pilihanmu sudah benar.</small></div><div className="vote-selection"><span className="summary-label">PILIHANMU</span>{selected ? <div className="selection-value"><span className="selection-number">{selected.number}</span><strong>{selected.president}<small> & {selected.vice}</small></strong></div> : <div className="selection-empty">Pilih salah satu pasangan calon</div>}</div>{selected ? <button className="submit-vote" onClick={submitVote}>Kirim suara <ArrowRight size={16} /></button> : <button className="submit-vote" onClick={() => setBallotOpen(true)}>Buka surat suara <ArrowRight size={16} /></button>}<button className="change-student" onClick={() => { setBallotOpen(false); setVerified(false); setStudentId(''); setToken(''); setMessage('') }}>Ganti identitas</button></div> : <form className="verify-form" onSubmit={verifyStudent}><p className="form-intro">Masukkan identitas sekolah dan token dari surat undangan untuk membuka surat suara.</p><label htmlFor="id-number">JENIS IDENTITAS</label><div className="id-toggle" role="group" aria-label="Pilih jenis identitas"><button type="button" className={idType === 'NISN' ? 'selected' : ''} onClick={() => setIdType('NISN')}>NISN</button><button type="button" className={idType === 'NIS' ? 'selected' : ''} onClick={() => setIdType('NIS')}>NIS</button><button type="button" className={idType === 'Manual' ? 'selected' : ''} onClick={() => setIdType('Manual')}>Manual</button></div><label htmlFor="id-number">{idType === 'Manual' ? 'NAMA / KODE PEMILIH' : `NOMOR ${idType}`}</label><input id="id-number" value={studentId} onChange={(event) => setStudentId(event.target.value)} placeholder={idType === 'NISN' ? 'Masukkan 10 digit NISN' : idType === 'NIS' ? 'Masukkan nomor induk siswa' : 'Nama atau kode dari panitia'} required autoComplete="off" /><label htmlFor="voter-token">TOKEN UNDANGAN</label><input id="voter-token" value={token} onChange={(event) => setToken(event.target.value.toUpperCase())} placeholder="6 karakter pada surat undangan" maxLength={16} spellCheck={false} required autoComplete="off" /><div className="privacy-hint"><LockKeyhole size={15} /><span>Identitas dan token undangan hanya dipakai memverifikasi hak pilih dan tidak ditampilkan ke publik.</span></div><button className="verify-button" type="submit">Lanjutkan <ArrowRight size={16} /></button>{message && <p className="form-message" role="status">{message}</p>}</form>}
           <div className="panel-footer"><LockKeyhole size={14} /><span>Realcount hanya untuk pemilih yang sudah memilih selama pemilihan berlangsung, dan terbuka untuk umum setelah pemilihan ditutup.</span></div>
         </aside>
       </section>
@@ -368,6 +334,7 @@ export default function VotingPage({ initialElection, serverNow }: { initialElec
       <SiteFooter onHome />
 
       <InstallPrompt hidden={verified && !cast} />
+      {verified && ballotOpen && !cast && votingOpen && <BallotScreen candidates={candidates} error={voteError} onSubmit={(candidate) => { setVoteError(''); setMessage(''); setSelected(candidate) }} onCancel={() => { setBallotOpen(false); setSelected(null) }} />}
       {selected && !cast && <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelected(null) }}><section className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><button className="dialog-close" aria-label="Tutup" onClick={() => setSelected(null)}><X size={18} /></button><div className="dialog-icon"><Vote size={22} /></div><span className="eyebrow muted">KONFIRMASI PILIHAN</span><h2 id="dialog-title">Yakin memilih paslon {selected.number}?</h2><p>{selected.president} & {selected.vice}</p><div className="dialog-warning"><LockKeyhole size={16} /> Setelah dikirim, pilihan tidak dapat diubah.</div><div className="dialog-actions"><button className="cancel-button" onClick={() => setSelected(null)}>Kembali</button><button className="submit-vote" onClick={submitVote}>Ya, kirim suara <ArrowRight size={16} /></button></div></section></div>}
     </main>
   )
