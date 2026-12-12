@@ -2,6 +2,7 @@ import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import { Plus_Jakarta_Sans, Space_Grotesk } from 'next/font/google'
 import './globals.css'
+import PwaRegister from './pwa-register'
 
 // Font dipasang sendiri oleh Next.js (tanpa memanggil Google saat halaman
 // dibuka) dan ukurannya disesuaikan sehingga teks tidak bergeser saat font dimuat.
@@ -34,6 +35,12 @@ export const metadata: Metadata = {
     ],
     apple: { url: '/apple-icon.png', sizes: '180x180' },
   },
+  // Saat dipasang di iPhone/iPad dari Safari (Bagikan > Tambah ke Layar Utama).
+  appleWebApp: {
+    capable: true,
+    title: 'SuaraKita',
+    statusBarStyle: 'default',
+  },
 }
 
 export const viewport: Viewport = {
@@ -50,6 +57,7 @@ export default function RootLayout({
     <html lang="id" className={`${bodyFont.variable} ${headingFont.variable}`}>
       <body className="antialiased">
         {children}
+        <PwaRegister />
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
     </html>
