@@ -301,7 +301,7 @@ export default function VotingPage({ initialElection, serverNow }: { initialElec
     }
   }
 
-  const navLinks = <><a className="active" href="#pemilihan">Pemilihan</a><a href="/hasil">Hasil</a><a href="#tentang">Tentang</a><a href="/admin">Admin</a></>
+  const navLinks = <><a className="active" href="#pemilihan">Pemilihan</a><a href="/hasil">Hasil</a><a href="/tentang">Tentang</a><a href="/admin">Admin</a></>
   const brand = <a className="brand" href="#home" aria-label="Suara Kita beranda"><span className="brand-mark"><Vote size={19} /></span><span>suara<span className="brand-light">kita</span><small>PEMILIHAN OSIS</small></span></a>
 
   // Data belum ada: tampilkan keadaan memuat (atau pesan gangguan), bukan data contoh.
