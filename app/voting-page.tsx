@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { ArrowRight, BadgeCheck, BarChart3, Check, ChevronRight, Clock3, Fingerprint, LockKeyhole, ShieldCheck, Users, Vote, X } from 'lucide-react'
 import {
   Candidate,
@@ -10,6 +10,7 @@ import {
   votingUnavailableTitle,
 } from '@/lib/election'
 import { applyTheme } from '@/lib/theme'
+import { countdownUnits, formatSchedule, parseWibDateTime, schedulePhase } from '@/lib/schedule'
 
 // Status pemilihan bisa berubah dari dashboard admin (mis. ditutup lebih awal),
 // jadi halaman pemilih menyegarkan statusnya secara berkala.
@@ -74,7 +75,7 @@ async function fetchElectionData(): Promise<PublicElection | null> {
   }
 }
 
-export default function VotingPage({ initialElection }: { initialElection: PublicElection | null }) {
+export default function VotingPage({ initialElection, serverNow }: { initialElection: PublicElection | null; serverNow: number }) {
   const [studentId, setStudentId] = useState('')
   const [token, setToken] = useState('')
   const [idType, setIdType] = useState('NISN')
@@ -124,6 +125,44 @@ export default function VotingPage({ initialElection }: { initialElection: Publi
   // sama-sama menolak pemilih, walau sudah terdaftar dan belum memilih.
   const votingOpen = isVotingOpen(status)
   const unavailableMessage = votingUnavailableMessage(status)
+
+  // Hitung mundur mengikuti jadwal Mulai/Selesai di admin (jam WIB). Render
+  // pertama memakai jam server agar tampilan server dan browser sama.
+  const [now, setNow] = useState(serverNow)
+  useEffect(() => {
+    setNow(Date.now())
+    const tick = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(tick)
+  }, [])
+  const scheduleStart = parseWibDateTime(election?.settings.startDate)
+  const scheduleEnd = parseWibDateTime(election?.settings.endDate)
+  const phase = schedulePhase(scheduleStart, scheduleEnd, now)
+  const scheduleText = formatSchedule(scheduleStart, scheduleEnd)
+  let countdownLabel: string
+  let countdownTarget: number | null = null
+  let countdownNote = ''
+  if (status === 'closed') {
+    countdownLabel = 'PEMILIHAN SUDAH DITUTUP'
+    countdownNote = unavailableMessage
+  } else if (phase === 'before') {
+    countdownLabel = 'PEMILIHAN DIBUKA DALAM'
+    countdownTarget = scheduleStart
+  } else if (phase === 'during') {
+    if (votingOpen) {
+      countdownLabel = 'PEMILIHAN DITUTUP DALAM'
+      countdownTarget = scheduleEnd
+    } else {
+      countdownLabel = 'PEMILIHAN BELUM DIBUKA'
+      countdownNote = 'Jadwal pemilihan sudah tiba. Surat suara terbuka setelah panitia membuka pemilihan.'
+    }
+  } else if (phase === 'after') {
+    countdownLabel = 'WAKTU PEMILIHAN SUDAH SELESAI'
+    countdownNote = votingOpen ? 'Jadwal pemilihan sudah selesai. Panitia akan segera menutup pemilihan.' : unavailableMessage
+  } else {
+    countdownLabel = votingOpen ? 'PEMILIHAN SEDANG BERLANGSUNG' : 'PEMILIHAN BELUM DIBUKA'
+    countdownNote = votingOpen ? 'Surat suara sedang dibuka. Gunakan hak pilihmu sebelum panitia menutup pemilihan.' : unavailableMessage
+  }
+  const units = countdownTarget !== null ? countdownUnits(countdownTarget - now) : []
 
   async function verifyStudent(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -219,7 +258,7 @@ export default function VotingPage({ initialElection }: { initialElection: Publi
 
       <section className="hero" id="home">
         <div className="hero-copy"><div className="eyebrow"><span className="live-pulse" />{election.settings.eventTitle}</div><h1>Satu suara untuk<br /><em>masa depan kita.</em></h1><p>Pilih pasangan calon yang paling mewakili harapanmu. Suaramu adalah bagian dari perubahan.</p><div className="hero-meta"><span><Users size={15} /> Seluruh siswa</span><span><ShieldCheck size={15} /> Pilihan dirahasiakan</span></div></div>
-        <aside className="countdown-card"><div className="countdown-label"><Clock3 size={15} /> {votingOpen ? 'PEMILIHAN DITUTUP DALAM' : status === 'closed' ? 'PEMILIHAN SUDAH DITUTUP' : 'PEMILIHAN BELUM DIBUKA'}</div>{votingOpen ? <div className="countdown"><div><strong>05</strong><small>HARI</small></div><span>:</span><div><strong>12</strong><small>JAM</small></div><span>:</span><div><strong>48</strong><small>MENIT</small></div></div> : <p className="countdown-note">{unavailableMessage}</p>}<div className="countdown-foot"><span className={`status-pill ${votingOpen ? '' : 'is-closed'}`}><span />{votingOpen ? 'SEDANG BERLANGSUNG' : status === 'closed' ? 'SUDAH DITUTUP' : 'BELUM DIBUKA'}</span><span>25 Nov 2026 · 15.00 WIB</span></div></aside>
+        <aside className="countdown-card"><div className="countdown-label"><Clock3 size={15} /> {countdownLabel}</div>{units.length ? <div className="countdown" role="timer" aria-live="off">{units.map((unit, index) => <Fragment key={unit.label}>{index > 0 ? <span>:</span> : null}<div><strong>{unit.value}</strong><small>{unit.label}</small></div></Fragment>)}</div> : <p className="countdown-note">{countdownNote}</p>}<div className="countdown-foot"><span className={`status-pill ${votingOpen ? '' : 'is-closed'}`}><span />{votingOpen ? 'SEDANG BERLANGSUNG' : status === 'closed' ? 'SUDAH DITUTUP' : 'BELUM DIBUKA'}</span>{scheduleText ? <span>{scheduleText}</span> : null}</div></aside>
         <div className="hero-orb orb-one" /><div className="hero-orb orb-two" />
       </section>
 

@@ -98,8 +98,8 @@ export function votingUnavailableMessage(status: ElectionSettings['status'] | un
 export const defaultElectionSettings: ElectionSettings = {
   schoolName: 'SMA Nusantara',
   eventTitle: 'PEMILIHAN KETUA & WAKIL KETUA OSIS 2026',
-  startDate: '2026-11-25T08:00',
-  endDate: '2026-11-25T15:00',
+  startDate: '2026-12-14T07:00',
+  endDate: '2026-12-14T21:00',
   status: 'active',
   theme: 'violet',
 }

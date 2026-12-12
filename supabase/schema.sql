@@ -9,8 +9,8 @@ create table if not exists public.settings (
   id int primary key default 1 check (id = 1),
   school_name text not null default 'SMA Nusantara',
   event_title text not null default 'PEMILIHAN KETUA & WAKIL KETUA OSIS 2026',
-  start_date text not null default '2026-11-25T08:00',
-  end_date text not null default '2026-11-25T15:00',
+  start_date text not null default '2026-12-14T07:00',
+  end_date text not null default '2026-12-14T21:00',
   status text not null default 'active' check (status in ('draft', 'active', 'closed')),
   theme text not null default 'violet' check (theme in ('violet', 'emerald', 'sunset', 'ocean', 'midnight')),
   updated_at timestamptz not null default now()
@@ -110,7 +110,7 @@ create unique index if not exists voters_token_unique
 -- Seed data awal
 -- =====================================================================
 insert into public.settings (id, school_name, event_title, start_date, end_date, status, theme)
-values (1, 'SMA Nusantara', 'PEMILIHAN KETUA & WAKIL KETUA OSIS 2026', '2026-11-25T08:00', '2026-11-25T15:00', 'active', 'violet')
+values (1, 'SMA Nusantara', 'PEMILIHAN KETUA & WAKIL KETUA OSIS 2026', '2026-12-14T07:00', '2026-12-14T21:00', 'active', 'violet')
 on conflict (id) do nothing;
 
 insert into public.candidates (number, president, vice, color, initials, profile, vision, program, position)
