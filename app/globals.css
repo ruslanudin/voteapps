@@ -229,8 +229,6 @@ button:focus-visible, a:focus-visible { outline: 3px solid #92b899; outline-offs
 .admin-primary:hover { background: #6042d3; }
 .admin-primary.compact { min-height: 38px; padding: 0 13px; }
 .admin-error { color: #b33c56 !important; font-size: 10px; }
-.demo-credentials { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px; padding: 12px; border-radius: 8px; color: #777187; background: #f7f5fb; font-size: 9px; }
-.demo-credentials strong { grid-column: 1 / -1; color: #51496a; }
 .admin-back { display: flex; align-items: center; justify-content: center; gap: 6px; color: #7054e8; font-size: 10px; font-weight: 700; }
 
 .admin-shell { min-height: 100vh; display: grid; grid-template-columns: 236px minmax(0, 1fr); background: #f7f6fa; }
@@ -791,7 +789,7 @@ body { font-size: 16px; line-height: 1.55; }
 .admin-login-card label, .admin-form-grid label { font-size: 12px; color: #5e5670; letter-spacing: .9px; }
 .admin-login-card input, .admin-form-grid input, .admin-form-grid textarea, .admin-form-grid select { font-size: 16px; }
 .admin-primary { font-size: 15px; }
-.admin-error, .demo-credentials, .admin-back { font-size: 14px; }
+.admin-error, .admin-back { font-size: 14px; }
 .admin-brand small { font-size: 11px; }
 .admin-nav button { font-size: 15px; }
 .admin-logout { font-size: 14px; }
