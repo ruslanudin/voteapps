@@ -887,3 +887,9 @@ body { font-size: 16px; line-height: 1.55; }
 .photo-remove { border: 0; padding: 2px 6px; color: #b3425b; background: none; font-size: 13px; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .rk-avatar.is-pair { width: 96px; }
 @media (max-width: 560px) { .rk-avatar.is-pair { width: 72px; } }
+
+/* ===== Foto paslon sejajar dengan nama di bagian atas kartu ===== */
+@media (min-width: 601px) {
+  .candidate-art { justify-content: flex-start; padding: 46px 0 20px; }
+  .candidate-art .pair-photo, .candidate-art .portrait-pair { margin-top: 0; }
+}

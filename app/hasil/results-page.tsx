@@ -252,6 +252,8 @@ export default function ResultsPage({ initialSettings }: { initialSettings: Elec
                               <img
                                 src={photos[row.candidate.number]?.pairPhoto}
                                 alt={`Foto paslon ${row.candidate.number}`}
+                                loading="lazy"
+                                decoding="async"
                               />
                             </span>
                             <figcaption>PASLON</figcaption>
@@ -264,6 +266,8 @@ export default function ResultsPage({ initialSettings }: { initialSettings: Elec
                               <img
                                 src={photos[row.candidate.number]?.photo}
                                 alt={`Foto calon ketua paslon ${row.candidate.number}`}
+                                loading="lazy"
+                                decoding="async"
                               />
                             ) : (
                               initialsOf(row.candidate.president)
@@ -277,6 +281,8 @@ export default function ResultsPage({ initialSettings }: { initialSettings: Elec
                               <img
                                 src={photos[row.candidate.number]?.vicePhoto}
                                 alt={`Foto calon wakil ketua paslon ${row.candidate.number}`}
+                                loading="lazy"
+                                decoding="async"
                               />
                             ) : (
                               initialsOf(row.candidate.vice)

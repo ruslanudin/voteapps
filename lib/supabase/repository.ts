@@ -1,4 +1,5 @@
 import { getSupabaseAdmin } from './server'
+import { moveInlinePhoto } from './storage'
 import {
   Candidate,
   ElectionData,
@@ -360,8 +361,25 @@ async function deleteMissingRows(
 // Strategi: upsert dulu, baru hapus baris yang tidak lagi ada di daftar.
 // Dengan begitu kegagalan insert tidak pernah meninggalkan tabel kosong
 // seperti pada pola lama "delete semua lalu insert".
-export async function saveFullElection(data: ElectionData): Promise<void> {
+// Foto lama yang masih berupa teks base64 dipindah ke penyimpanan berkas
+// saat admin menyimpan, sehingga database hanya berisi alamat foto.
+async function movePhotosToStorage(data: ElectionData): Promise<ElectionData> {
+  const headerPhoto = await moveInlinePhoto(data.settings.headerPhoto, 'header')
+  const candidates = []
+  for (const candidate of data.candidates) {
+    candidates.push({
+      ...candidate,
+      photo: await moveInlinePhoto(candidate.photo, 'ketua'),
+      vicePhoto: await moveInlinePhoto(candidate.vicePhoto, 'wakil'),
+      pairPhoto: await moveInlinePhoto(candidate.pairPhoto, 'paslon'),
+    })
+  }
+  return { ...data, settings: { ...data.settings, headerPhoto }, candidates }
+}
+
+export async function saveFullElection(input: ElectionData): Promise<void> {
   const db = getSupabaseAdmin()
+  const data = await movePhotosToStorage(input)
   const { settings } = data
   const candidates = normalizeCandidates(data.candidates)
   const voters = normalizeVoters(data.voters)

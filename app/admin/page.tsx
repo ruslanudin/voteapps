@@ -4,7 +4,7 @@ import { FormEvent, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, CalendarDays, FileText, GraduationCap, LockKeyhole, LogOut, Mail, Palette, Printer, RefreshCw, RotateCcw, Save, School, Trash2, Upload, UserPlus, Users, Vote } from 'lucide-react'
 import * as XLSX from 'xlsx'
 import { Candidate, ElectionData, ElectionSettings, ReportSettings, Voter, defaultCandidates, defaultElectionSettings, defaultReportSettings, defaultVoters, makeRandomToken, normalizeToken } from '@/lib/election'
-import { compressImage } from '@/lib/image'
+import { blobToDataUrl, compressImage, isInlinePhoto, PHOTO_SIZES, PhotoStorageMissingError, uploadPhoto, type PhotoKind } from '@/lib/image'
 import { importVotersFromWorkbook } from '@/lib/voter-import'
 
 type AdminVoter = Voter & { statusDirty?: boolean }
@@ -117,6 +117,7 @@ export default function AdminPage() {
       }
       setData(json)
       setLoaded(true)
+      void migrateInlinePhotos(json)
       return true
     } catch {
       setLoaded(false)
@@ -584,13 +585,31 @@ export default function AdminPage() {
     }
   }
 
-  // Foto dikecilkan dulu di browser agar halaman pemilih tetap ringan di HP.
+  // Foto dikecilkan & diubah ke WebP di browser, lalu disimpan sebagai berkas
+  // di Supabase Storage. Database hanya menyimpan alamatnya, sehingga halaman
+  // pemilih tetap ringan. Bila penyimpanan berkas belum dibuat, foto WebP
+  // disimpan dengan cara lama agar admin tetap bisa bekerja.
+  async function preparePhoto(source: File | string, kind: PhotoKind): Promise<{ value: string; stored: boolean }> {
+    const blob = await compressImage(source, PHOTO_SIZES[kind])
+    try {
+      const url = await uploadPhoto(blob, kind, window.sessionStorage.getItem('suarakita-admin'))
+      return { value: url, stored: true }
+    } catch (error) {
+      if (!(error instanceof PhotoStorageMissingError)) throw error
+      return { value: await blobToDataUrl(blob), stored: false }
+    }
+  }
+
+  const STORAGE_HINT = 'Jalankan supabase/foto-storage.sql di Supabase SQL Editor agar foto dimuat cepat.'
+
   async function uploadCandidatePhoto(index: number, field: 'photo' | 'vicePhoto' | 'pairPhoto', file?: File) {
     if (!file) return
+    setNotice('Mengunggah foto…')
     try {
-      const dataUrl = await compressImage(file, field === 'pairPhoto' ? 1400 : 800)
-      updateCandidate(index, field, dataUrl)
-      setNotice('Foto berhasil dipilih. Tekan Simpan semua.')
+      const kind: PhotoKind = field === 'pairPhoto' ? 'paslon' : field === 'photo' ? 'ketua' : 'wakil'
+      const { value, stored } = await preparePhoto(file, kind)
+      updateCandidate(index, field, value)
+      setNotice(stored ? 'Foto berhasil diunggah. Tekan Simpan semua.' : `Foto dipilih. ${STORAGE_HINT} Lalu tekan Simpan semua.`)
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Foto tidak dapat dibaca.')
     }
@@ -598,12 +617,60 @@ export default function AdminPage() {
 
   async function uploadHeaderPhoto(file?: File) {
     if (!file) return
+    setNotice('Mengunggah foto header…')
     try {
-      const dataUrl = await compressImage(file, 1800, 0.8)
-      updateSettings('headerPhoto', dataUrl)
-      setNotice('Foto header berhasil dipilih. Tekan Simpan semua untuk menampilkannya di halaman pemilih.')
+      const { value, stored } = await preparePhoto(file, 'header')
+      updateSettings('headerPhoto', value)
+      setNotice(stored
+        ? 'Foto header berhasil diunggah. Tekan Simpan semua untuk menampilkannya di halaman pemilih.'
+        : `Foto header dipilih. ${STORAGE_HINT} Lalu tekan Simpan semua.`)
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Foto tidak dapat dibaca.')
+    }
+  }
+
+  // Foto lama yang masih tersimpan sebagai teks base64 dikecilkan, diubah ke
+  // WebP, dan dipindah ke penyimpanan berkas sekali saat dashboard dibuka.
+  // Admin cukup menekan Simpan semua untuk menerapkannya.
+  const photoMigrationRef = useRef(false)
+  async function migrateInlinePhotos(source: ElectionData) {
+    if (photoMigrationRef.current) return
+    const jobs: { kind: PhotoKind; value: string; index: number; field: 'headerPhoto' | 'photo' | 'vicePhoto' | 'pairPhoto' }[] = []
+    if (isInlinePhoto(source.settings.headerPhoto)) jobs.push({ kind: 'header', value: source.settings.headerPhoto, index: -1, field: 'headerPhoto' })
+    source.candidates.forEach((candidate, index) => {
+      if (isInlinePhoto(candidate.pairPhoto)) jobs.push({ kind: 'paslon', value: candidate.pairPhoto, index, field: 'pairPhoto' })
+      if (isInlinePhoto(candidate.photo)) jobs.push({ kind: 'ketua', value: candidate.photo, index, field: 'photo' })
+      if (isInlinePhoto(candidate.vicePhoto)) jobs.push({ kind: 'wakil', value: candidate.vicePhoto, index, field: 'vicePhoto' })
+    })
+    if (jobs.length === 0) return
+    photoMigrationRef.current = true
+    const token = window.sessionStorage.getItem('suarakita-admin')
+    let moved = 0
+    for (const job of jobs) {
+      try {
+        const url = await uploadPhoto(await compressImage(job.value, PHOTO_SIZES[job.kind]), job.kind, token)
+        // Jangan menimpa foto yang sudah diganti admin selama proses berjalan.
+        setData((current) => {
+          if (job.field === 'headerPhoto') {
+            return current.settings.headerPhoto === job.value ? { ...current, settings: { ...current.settings, headerPhoto: url } } : current
+          }
+          return {
+            ...current,
+            candidates: current.candidates.map((candidate, candidateIndex) =>
+              candidateIndex === job.index && candidate[job.field] === job.value ? { ...candidate, [job.field]: url } : candidate,
+            ),
+          }
+        })
+        moved += 1
+      } catch (error) {
+        if (error instanceof PhotoStorageMissingError) {
+          setNotice(`Foto masih tersimpan dengan cara lama sehingga lambat dimuat. ${STORAGE_HINT} Lalu buka ulang dashboard ini.`)
+          return
+        }
+      }
+    }
+    if (moved > 0) {
+      setNotice(`${moved} foto lama sudah dikecilkan dan diubah ke WebP. Tekan Simpan semua untuk menerapkannya di halaman pemilih.`)
     }
   }
 
