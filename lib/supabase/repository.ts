@@ -154,15 +154,28 @@ export async function getPublicElection(): Promise<{
   candidates: Candidate[]
 }> {
   const db = getSupabaseAdmin()
-  const [{ data: settings }, { data: candidates }] = await Promise.all([
+  const [settingsResult, candidatesResult] = await Promise.all([
     db.from('settings').select('*').eq('id', 1).maybeSingle<SettingsRow>(),
     db.from('candidates').select('*').order('position', { ascending: true }).returns<CandidateRow[]>(),
   ])
 
+  // Bila database gagal dibaca, lempar galat: halaman pemilih lalu menampilkan
+  // pesan gangguan, bukan diam-diam menampilkan data contoh.
+  if (settingsResult.error) throw new Error(`Gagal memuat pengaturan: ${settingsResult.error.message}`)
+  if (candidatesResult.error) throw new Error(`Gagal memuat pasangan calon: ${candidatesResult.error.message}`)
+
   return {
-    settings: mapSettings(settings),
-    candidates: (candidates ?? []).map(mapCandidate),
+    settings: mapSettings(settingsResult.data),
+    candidates: (candidatesResult.data ?? []).map(mapCandidate),
   }
+}
+
+// Pengaturan publik saja (tanpa data calon dan fotonya), untuk halaman hasil.
+export async function getPublicSettings(): Promise<ElectionSettings> {
+  const db = getSupabaseAdmin()
+  const { data, error } = await db.from('settings').select('*').eq('id', 1).maybeSingle<SettingsRow>()
+  if (error) throw new Error(`Gagal memuat pengaturan: ${error.message}`)
+  return mapSettings(data)
 }
 
 // Data lengkap untuk dashboard admin.
