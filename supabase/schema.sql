@@ -57,12 +57,21 @@ create table if not exists public.votes (
 alter table public.votes
   alter column created_at set default date_trunc('day', now());
 
+-- Penghitung suara per paslon. Sejak supabase/security-update.sql, suara hanya
+-- disimpan sebagai jumlah, sehingga urutan memilih tidak tersimpan di mana pun.
+-- Tabel votes tetap ada untuk kompatibilitas dengan database lama.
+create table if not exists public.vote_counts (
+  candidate_number text primary key,
+  votes bigint not null default 0 check (votes >= 0)
+);
+
 -- Keamanan: semua akses dilakukan dari server (service role), jadi
 -- anon key tidak boleh membaca/menulis langsung. RLS dikunci penuh.
 alter table public.settings enable row level security;
 alter table public.candidates enable row level security;
 alter table public.voters enable row level security;
 alter table public.votes enable row level security;
+alter table public.vote_counts enable row level security;
 
 -- 4) Identitas berita acara (logo sekolah, nomor, penanda tangan & NIP)
 --    Ditambahkan setelah tabel awal dibuat agar aman dijalankan ulang.
@@ -142,13 +151,16 @@ begin
     raise exception 'already_voted';
   end if;
 
-  -- Surat suara anonim: tanpa voter_id dan tanpa jam pemungutan.
-  insert into public.votes (candidate_number, created_at)
-  values (p_candidate_number, date_trunc('day', now()));
+  -- Hanya jumlah per paslon yang bertambah; tidak ada baris per suara.
+  insert into public.vote_counts (candidate_number, votes)
+  values (p_candidate_number, 1)
+  on conflict (candidate_number)
+    do update set votes = public.vote_counts.votes + 1;
 end;
 $$;
 
 grant all privileges on public.votes to service_role;
+grant all privileges on public.vote_counts to service_role;
 grant execute on function public.cast_vote(text, text) to service_role;
 
 -- Reset pemilihan: hapus semua surat suara anonim & kembalikan status pemilih.
@@ -160,9 +172,73 @@ security definer
 set search_path = public
 as $$
 begin
+  delete from public.vote_counts where true;
   delete from public.votes where true;
   update public.voters set has_voted = false where has_voted = true;
 end;
 $$;
 
 grant execute on function public.reset_votes() to service_role;
+
+-- =====================================================================
+-- Batas percobaan yang salah (login admin & NISN + token)
+-- =====================================================================
+create table if not exists public.auth_failures (
+  id bigint generated always as identity primary key,
+  key text not null,
+  failed_at timestamptz not null default now()
+);
+
+create index if not exists auth_failures_key_time on public.auth_failures (key, failed_at);
+alter table public.auth_failures enable row level security;
+grant all privileges on public.auth_failures to service_role;
+
+create or replace function public.auth_failure_count(p_key text, p_window_seconds int)
+returns int
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select count(*)::int
+    from public.auth_failures
+   where key = p_key
+     and failed_at > now() - make_interval(secs => p_window_seconds);
+$$;
+
+create or replace function public.auth_failure_record(p_key text, p_window_seconds int)
+returns int
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  total int;
+begin
+  delete from public.auth_failures
+   where failed_at < now() - make_interval(secs => p_window_seconds);
+  insert into public.auth_failures (key) values (p_key);
+  select count(*)::int into total from public.auth_failures where key = p_key;
+  return total;
+end;
+$$;
+
+create or replace function public.auth_failure_clear(p_key text)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  delete from public.auth_failures where key = p_key;
+$$;
+
+grant execute on function public.auth_failure_count(text, int) to service_role;
+grant execute on function public.auth_failure_record(text, int) to service_role;
+grant execute on function public.auth_failure_clear(text) to service_role;
+
+-- Hanya server (service role) yang boleh memanggil fungsi-fungsi ini.
+revoke execute on function public.cast_vote(text, text) from public, anon, authenticated;
+revoke execute on function public.reset_votes() from public, anon, authenticated;
+revoke execute on function public.auth_failure_count(text, int) from public, anon, authenticated;
+revoke execute on function public.auth_failure_record(text, int) from public, anon, authenticated;
+revoke execute on function public.auth_failure_clear(text) from public, anon, authenticated;

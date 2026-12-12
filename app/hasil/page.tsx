@@ -55,6 +55,7 @@ export default function HasilPage() {
   // memilih; saat status ditutup API mengirim hasil final ke siapa saja.
   const [access, setAccess] = useState<'checking' | 'locked' | 'ready'>('checking')
   const [identity, setIdentity] = useState('')
+  const [accessToken, setAccessToken] = useState('')
   const [unlocking, setUnlocking] = useState(false)
   const [lockMessage, setLockMessage] = useState('')
   const [themeName, setThemeName] = useState<ElectionSettings['theme']>(defaultElectionSettings.theme)
@@ -118,8 +119,9 @@ export default function HasilPage() {
   async function unlock(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const value = identity.trim()
-    if (!value) {
-      setLockMessage('Masukkan nomor identitas terlebih dahulu.')
+    const tokenValue = accessToken.trim()
+    if (!value || !tokenValue) {
+      setLockMessage('Masukkan nomor identitas dan token undangan terlebih dahulu.')
       return
     }
     setUnlocking(true)
@@ -128,23 +130,28 @@ export default function HasilPage() {
       const response = await fetch('/api/results/access', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ studentId: value }),
+        body: JSON.stringify({ studentId: value, token: tokenValue }),
       })
       const result = await response.json()
       if (result.ok) {
         setIdentity('')
+        setAccessToken('')
         setAccess('checking')
         await load()
         return
       }
       setLockMessage(
-        result.reason === 'not_voted'
+        result.reason === 'too_many_attempts'
+          ? 'Terlalu banyak percobaan yang salah untuk nomor ini. Tunggu 15 menit lalu coba lagi.'
+          : result.reason === 'not_voted'
           ? 'Nomor ini belum tercatat memilih. Selesaikan pemilihan dulu, lalu buka kembali halaman ini.'
           : result.reason === 'not_found'
             ? 'Nomor identitas tidak ditemukan dalam daftar pemilih.'
             : result.reason === 'empty'
-              ? 'Masukkan nomor identitas terlebih dahulu.'
-              : 'Gagal membuka hasil. Coba lagi.',
+              ? 'Masukkan nomor identitas dan token undangan terlebih dahulu.'
+              : result.reason === 'invalid_token'
+                ? 'Token undangan tidak cocok. Periksa kode 6 karakter pada surat undanganmu.'
+                : 'Gagal membuka hasil. Coba lagi.',
       )
     } catch {
       setLockMessage('Gagal membuka hasil. Periksa koneksi lalu coba lagi.')
@@ -310,6 +317,15 @@ export default function HasilPage() {
                   placeholder="NISN / nomor identitas pemilih"
                   aria-label="Nomor identitas pemilih"
                   autoComplete="off"
+                  required
+                />
+                <input
+                  value={accessToken}
+                  onChange={(event) => setAccessToken(event.target.value.toUpperCase())}
+                  placeholder="Token undangan (6 karakter)"
+                  aria-label="Token undangan"
+                  autoComplete="off"
+                  maxLength={12}
                   required
                 />
                 <button type="submit" disabled={unlocking}>
