@@ -903,3 +903,19 @@ body { font-size: 16px; line-height: 1.55; }
   .hero-photo { justify-content: center; }
   .hero-photo img { max-height: 70vh; border-radius: 14px; }
 }
+
+/* ===== Foto header menyatu dengan latar header =====
+   Tanpa bingkai: hanya tepi atas dan bawah foto memudar perlahan ke warna
+   latar header (tema apa pun), sehingga foto tampak menyatu. Bagian tengah
+   foto (wajah, logo, tulisan) tetap jelas; sisi kiri dan kanan tetap tegas. */
+.hero-photo img {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 12%, #000 86%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 12%, #000 86%, transparent 100%);
+}
+@media (max-width: 600px) {
+  .hero-photo img { border-radius: 0; }
+}
