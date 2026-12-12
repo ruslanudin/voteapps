@@ -3,9 +3,8 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import InstallPrompt from './install-prompt'
 import SiteFooter from './site-footer'
-import BallotScreen from './ballot-screen'
-import { PointList, initialsOf } from './candidate-text'
-import { ArrowRight, BadgeCheck, BarChart3, Check, ChevronRight, Clock3, Fingerprint, LockKeyhole, ShieldCheck, Users, Vote, X } from 'lucide-react'
+import BallotScreen, { CandidateDetailSheet, CandidatePhoto } from './ballot-screen'
+import { ArrowDown, ArrowRight, BadgeCheck, BarChart3, BookOpen, Check, ChevronRight, Clock3, Fingerprint, LockKeyhole, ShieldCheck, Users, Vote, X } from 'lucide-react'
 import {
   Candidate,
   ElectionSettings,
@@ -59,6 +58,14 @@ export default function VotingPage({ initialElection, serverNow }: { initialElec
   const [cast, setCast] = useState(false)
   const [ballotOpen, setBallotOpen] = useState(false)
   const [voteError, setVoteError] = useState('')
+  const [detail, setDetail] = useState<Candidate | null>(null)
+
+  // "Saya siap memilih" membawa pemilih ke kolom NISN/NIS dan token.
+  function scrollToVoting() {
+    setDetail(null)
+    document.getElementById('hak-pilih')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    window.setTimeout(() => (document.getElementById('id-number') as HTMLInputElement | null)?.focus({ preventScroll: true }), 450)
+  }
   const [message, setMessage] = useState('')
   // Data awal datang dari server bersama halaman. Bila server gagal membacanya,
   // halaman menunggu data dari API tanpa pernah menampilkan data contoh.
@@ -316,14 +323,24 @@ export default function VotingPage({ initialElection, serverNow }: { initialElec
         )
       })()}
 
-      <section className="content-grid" id="pemilihan">
-        <div className="candidates-section"><div className="section-heading"><div><div className="eyebrow muted">KENALI PILIHANMU</div><h2>Pasangan calon</h2></div><span className="candidate-count">{candidates.length} PASLON</span></div>
-          <div className="candidate-list">{candidates.map((candidate) => <article className={`candidate-card ${selected?.number === candidate.number ? 'is-selected' : ''}`} key={candidate.number}>
-            <div className={`candidate-art ${candidate.color}`}><span className="candidate-number">{candidate.number}</span>{candidate.pairPhoto ? <><div className="pair-photo"><img src={candidate.pairPhoto} alt={`Foto paslon ${candidate.number}: ${candidate.president} dan ${candidate.vice}`} width={800} height={800} loading="lazy" decoding="async" /></div><span className="portrait-caption">FOTO PASLON</span></> : <><div className="portrait-pair"><div className="portrait-cell"><div className="portrait portrait-a">{candidate.photo ? <img className="portrait-photo" src={candidate.photo} alt={`Foto calon ketua paslon ${candidate.number}`} width={400} height={520} loading="lazy" decoding="async" /> : <span>{candidate.initials || initialsOf(candidate.president)}</span>}</div><span className="portrait-role">KETUA</span></div><div className="portrait-cell"><div className="portrait portrait-b">{candidate.vicePhoto ? <img className="portrait-photo" src={candidate.vicePhoto} alt={`Foto calon wakil ketua paslon ${candidate.number}`} width={400} height={520} loading="lazy" decoding="async" /> : <span>{initialsOf(candidate.vice)}</span>}</div><span className="portrait-role">WAKIL</span></div></div><span className="portrait-caption">FOTO KETUA &amp; WAKIL KETUA</span></>}</div>
-            <div className="candidate-info"><div className="candidate-names"><div><span className="role-label">CALON KETUA</span><h3>{candidate.president}</h3>{candidate.presidentClass ? <span className="candidate-class">Kelas {candidate.presidentClass}</span> : null}</div><div><span className="role-label">CALON WAKIL KETUA</span><h3>{candidate.vice}</h3>{candidate.viceClass ? <span className="candidate-class">Kelas {candidate.viceClass}</span> : null}</div></div>{candidate.slogan ? <p className="candidate-slogan">&ldquo;{candidate.slogan}&rdquo;</p> : null}{candidate.profile ? <div className="candidate-profile"><span className="vision-label">PROFIL</span><p>{candidate.profile}</p></div> : null}<div className="candidate-vision"><span className="vision-label">VISI</span><p>{candidate.vision}</p></div>{candidate.mission ? <div className="programs"><span className="vision-label">MISI</span><PointList text={candidate.mission} /></div> : null}{candidate.program ? <div className="programs"><span className="vision-label">PROGRAM KERJA</span><PointList text={candidate.program} /></div> : null}<button className={`choose-button ${selected?.number === candidate.number ? 'chosen' : ''}`} onClick={() => { if (!votingOpen) { setMessage(unavailableMessage); return } setSelected(candidate); setMessage('') }} disabled={!verified || cast || !votingOpen} aria-pressed={selected?.number === candidate.number}>{selected?.number === candidate.number ? <><Check size={16} /> Terpilih</> : <>Pilih pasangan <ArrowRight size={16} /></>}</button></div>
-          </article>)}</div>
+      <section className="paslon-section" id="pemilihan">
+        <div className="paslon-head">
+          <div><div className="eyebrow muted">KENALI PILIHANMU</div><h2>Pasangan calon</h2><p>Baca visi, misi dan program kerja setiap paslon sebelum memilih.</p></div>
+          <a className="paslon-ready" href="#hak-pilih" onClick={(event) => { event.preventDefault(); scrollToVoting() }}>Saya siap memilih <ArrowDown size={16} /></a>
         </div>
+        <div className="paslon-grid" style={{ '--paslon-cols': Math.min(Math.max(candidates.length, 1), 3) } as React.CSSProperties}>
+          {candidates.map((candidate) => (
+            <article className="paslon-card" key={candidate.number}>
+              <div className="paslon-card-top"><span className="ballot-number">{candidate.number}</span><CandidatePhoto candidate={candidate} /></div>
+              <div className="paslon-body"><div className="ballot-names"><span className="ballot-role">KETUA</span><strong>{candidate.president}</strong><span className="ballot-role">WAKIL</span><strong>{candidate.vice}</strong></div>
+              {candidate.slogan ? <p className="paslon-slogan">&ldquo;{candidate.slogan}&rdquo;</p> : null}</div>
+              <button type="button" className="paslon-read" onClick={() => setDetail(candidate)} aria-label={`Baca visi, misi dan program paslon ${candidate.number}`}><BookOpen size={15} /><span className="paslon-read-long">Baca visi, misi &amp; program</span><span className="paslon-read-short">Visi, misi &amp; program</span></button>
+            </article>
+          ))}
+        </div>
+      </section>
 
+      <section className="vote-section" id="hak-pilih">
         <aside className="voting-panel"><div className="panel-heading"><span className="panel-icon"><Fingerprint size={18} /></span><div><h2>Hak pilihmu</h2><p>Verifikasi sebelum memilih</p></div></div>
           {cast ? <div className="success-state"><div className="success-icon"><Check size={24} /></div><h3>Terima kasih sudah memilih!</h3><p>Suaramu sudah tercatat. Pilihanmu bersifat rahasia.</p><div className="receipt"><span><BadgeCheck size={16} /> STATUS</span><strong>SUDAH MEMILIH</strong></div><a className="success-results" href="/hasil">Lihat realcount <ArrowRight size={14} /></a></div> : !votingOpen ? <div className="vote-closed" role="status"><div className="vote-closed-icon"><LockKeyhole size={20} /></div><h3>{votingUnavailableTitle(status)}</h3><p>{unavailableMessage}</p><a className="vote-closed-link" href="/hasil">Lihat hasil <ArrowRight size={13} /></a></div> : verified ? <div className="verified-state"><div className="verified-banner"><BadgeCheck size={17} /><span>Identitas siap</span></div><div className="student-summary"><span className="summary-label">NOMOR IDENTITAS</span><strong>{studentId.replace(/.(?=.{3})/g, '•')}</strong><small>Pastikan pasangan pilihanmu sudah benar.</small></div><div className="vote-selection"><span className="summary-label">PILIHANMU</span>{selected ? <div className="selection-value"><span className="selection-number">{selected.number}</span><strong>{selected.president}<small> & {selected.vice}</small></strong></div> : <div className="selection-empty">Pilih salah satu pasangan calon</div>}</div>{selected ? <button className="submit-vote" onClick={submitVote}>Kirim suara <ArrowRight size={16} /></button> : <button className="submit-vote" onClick={() => setBallotOpen(true)}>Buka surat suara <ArrowRight size={16} /></button>}<button className="change-student" onClick={() => { setBallotOpen(false); setVerified(false); setStudentId(''); setToken(''); setMessage('') }}>Ganti identitas</button></div> : <form className="verify-form" onSubmit={verifyStudent}><p className="form-intro">Masukkan identitas sekolah dan token dari surat undangan untuk membuka surat suara.</p><label htmlFor="id-number">JENIS IDENTITAS</label><div className="id-toggle" role="group" aria-label="Pilih jenis identitas"><button type="button" className={idType === 'NISN' ? 'selected' : ''} onClick={() => setIdType('NISN')}>NISN</button><button type="button" className={idType === 'NIS' ? 'selected' : ''} onClick={() => setIdType('NIS')}>NIS</button><button type="button" className={idType === 'Manual' ? 'selected' : ''} onClick={() => setIdType('Manual')}>Manual</button></div><label htmlFor="id-number">{idType === 'Manual' ? 'NAMA / KODE PEMILIH' : `NOMOR ${idType}`}</label><input id="id-number" value={studentId} onChange={(event) => setStudentId(event.target.value)} placeholder={idType === 'NISN' ? 'Masukkan 10 digit NISN' : idType === 'NIS' ? 'Masukkan nomor induk siswa' : 'Nama atau kode dari panitia'} required autoComplete="off" /><label htmlFor="voter-token">TOKEN UNDANGAN</label><input id="voter-token" value={token} onChange={(event) => setToken(event.target.value.toUpperCase())} placeholder="6 karakter pada surat undangan" maxLength={16} spellCheck={false} required autoComplete="off" /><div className="privacy-hint"><LockKeyhole size={15} /><span>Identitas dan token undangan hanya dipakai memverifikasi hak pilih dan tidak ditampilkan ke publik.</span></div><button className="verify-button" type="submit">Lanjutkan <ArrowRight size={16} /></button>{message && <p className="form-message" role="status">{message}</p>}</form>}
           <div className="panel-footer"><LockKeyhole size={14} /><span>Realcount hanya untuk pemilih yang sudah memilih selama pemilihan berlangsung, dan terbuka untuk umum setelah pemilihan ditutup.</span></div>
@@ -334,6 +351,7 @@ export default function VotingPage({ initialElection, serverNow }: { initialElec
       <SiteFooter onHome />
 
       <InstallPrompt hidden={verified && !cast} />
+      {detail ? <CandidateDetailSheet candidate={detail} onClose={() => setDetail(null)} actionLabel="Saya siap memilih" onAction={scrollToVoting} /> : null}
       {verified && ballotOpen && !cast && votingOpen && <BallotScreen candidates={candidates} error={voteError} onSubmit={(candidate) => { setVoteError(''); setMessage(''); setSelected(candidate) }} onCancel={() => { setBallotOpen(false); setSelected(null) }} />}
       {selected && !cast && <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelected(null) }}><section className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><button className="dialog-close" aria-label="Tutup" onClick={() => setSelected(null)}><X size={18} /></button><div className="dialog-icon"><Vote size={22} /></div><span className="eyebrow muted">KONFIRMASI PILIHAN</span><h2 id="dialog-title">Yakin memilih paslon {selected.number}?</h2><p>{selected.president} & {selected.vice}</p><div className="dialog-warning"><LockKeyhole size={16} /> Setelah dikirim, pilihan tidak dapat diubah.</div><div className="dialog-actions"><button className="cancel-button" onClick={() => setSelected(null)}>Kembali</button><button className="submit-vote" onClick={submitVote}>Ya, kirim suara <ArrowRight size={16} /></button></div></section></div>}
     </main>
