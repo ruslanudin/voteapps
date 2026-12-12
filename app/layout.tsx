@@ -20,9 +20,40 @@ const headingFont = Space_Grotesk({
   variable: '--font-heading',
 })
 
+const SHARE_TITLE = 'Pemilihan Ketua & Wakil Ketua OSIS SRMP Soreang 2026'
+const SHARE_DESCRIPTION =
+  'Pilih pasangan calon Ketua dan Wakil Ketua OSIS SRMP Soreang pada Senin, 14 Desember 2026. Aman, rahasia, dan hasilnya transparan.'
+
 export const metadata: Metadata = {
+  // Alamat utama situs, agar gambar pratinjau di WhatsApp dan media sosial
+  // memakai alamat lengkap.
+  metadataBase: new URL('https://voteapps.vercel.app'),
   title: 'SuaraKita — Pemilihan OSIS',
   description: 'Portal pemilihan Ketua dan Wakil Ketua OSIS yang aman, transparan, dan mudah digunakan.',
+  // Tampilan saat tautan dibagikan (WhatsApp, Telegram, Facebook, X, dll.).
+  openGraph: {
+    type: 'website',
+    url: '/',
+    siteName: 'SuaraKita',
+    locale: 'id_ID',
+    title: SHARE_TITLE,
+    description: SHARE_DESCRIPTION,
+    images: [
+      {
+        url: '/og.jpg',
+        width: 1200,
+        height: 630,
+        type: 'image/jpeg',
+        alt: 'SuaraKita: Pemilihan Ketua dan Wakil Ketua OSIS SRMP Soreang 2026, Senin 14 Desember 2026',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: SHARE_TITLE,
+    description: SHARE_DESCRIPTION,
+    images: ['/og.jpg'],
+  },
   generator: 'v0.app',
   // Ikon tab: kotak suara dengan surat suara bercentang, warna tema Sunset
   // (marun, emas, oranye). favicon.ico untuk browser lama, icon.svg tajam di
