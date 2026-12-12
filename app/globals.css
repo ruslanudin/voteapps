@@ -992,3 +992,16 @@ body { font-size: 16px; line-height: 1.55; }
   .topbar.topbar-sticky, .topbar-sticky .brand-mark { transition: none; }
   .top-status.is-live .top-status-dot { animation: none; }
 }
+
+/* ===== Footer & banner hasil di HP: disusun rapi ke bawah ===== */
+@media (max-width: 600px) {
+  .footer { flex-direction: column; flex-wrap: nowrap; justify-content: center; align-items: center; gap: 8px; min-height: 0; margin-top: 8px; padding: 26px 0 calc(26px + env(safe-area-inset-bottom)); text-align: center; font-size: 13px; }
+  .footer > span:nth-child(2) { order: 0; flex: none; color: #6f6888; }
+  .footer-meta { align-items: center; gap: 3px; width: 100%; margin-top: 10px; padding-top: 14px; border-top: 1px solid #e8e5f0; text-align: center; }
+  .footer-meta > span:first-child { color: #4f4766; font-size: 13px; font-weight: 600; }
+  .footer-credit { font-size: 12px; line-height: 1.5; }
+  .closing-banner { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: start; gap: 12px; padding: 16px; }
+  .closing-banner > div:nth-child(2) { flex: none; }
+  .closing-banner p { font-size: 14px; line-height: 1.55; }
+  .closing-banner .results-hidden { grid-column: 1 / -1; justify-content: center; margin: 4px 0 0; padding: 11px 12px; font-size: 13px; }
+}
