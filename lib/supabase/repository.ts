@@ -476,6 +476,28 @@ export async function getVoterStatus(
   return { found: true, hasVoted: Boolean(data.has_voted), name: data.name }
 }
 
+// Akses realcount: NISN dan token undangan harus cocok, lalu pemilih harus
+// sudah memilih. Status "sudah memilih" tidak dibocorkan tanpa token benar.
+export async function getVoterAccess(
+  studentId: string,
+  token: string,
+): Promise<{ found: boolean; tokenOk: boolean; hasVoted: boolean; name?: string }> {
+  const db = getSupabaseAdmin()
+  const { data, error } = await db
+    .from('voters')
+    .select('name, has_voted, token')
+    .eq('id', studentId)
+    .maybeSingle<{ name: string; has_voted: boolean; token: string | null }>()
+  if (error) throw new Error(`Gagal membaca data pemilih: ${error.message}`)
+
+  if (!data) return { found: false, tokenOk: false, hasVoted: false }
+  const expected = normalizeToken(data.token)
+  if (!expected || expected !== normalizeToken(token)) {
+    return { found: true, tokenOk: false, hasVoted: false }
+  }
+  return { found: true, tokenOk: true, hasVoted: Boolean(data.has_voted), name: data.name }
+}
+
 export async function castVote(
   studentId: string,
   candidateNumber: string,
@@ -567,6 +589,31 @@ export async function saveReportSettings(report: ReportSettings): Promise<{ pers
 
   return { persisted: true }
 }
+// Penghitung suara per paslon. Bila tabel vote_counts belum dibuat (migrasi
+// belum dijalankan), dianggap kosong dan semua suara masih ada di tabel votes.
+async function getVoteCounters(): Promise<Map<string, number>> {
+  const db = getSupabaseAdmin()
+  const { data, error } = await db
+    .from('vote_counts')
+    .select('candidate_number, votes')
+    .returns<{ candidate_number: string; votes: number | string }[]>()
+  const counters = new Map<string, number>()
+  if (error) {
+    const missing =
+      error.code === '42P01' ||
+      error.code === 'PGRST205' ||
+      /vote_counts.*(does not exist|could not find)|(does not exist|could not find).*vote_counts/i.test(
+        error.message ?? '',
+      )
+    if (missing) return counters
+    throw new Error(`Gagal membaca penghitung suara: ${error.message}`)
+  }
+  for (const row of data ?? []) {
+    counters.set(row.candidate_number, (counters.get(row.candidate_number) ?? 0) + Number(row.votes ?? 0))
+  }
+  return counters
+}
+
 // Rincian partisipasi per kelas hanya diambil saat dibutuhkan (berita acara),
 // agar endpoint realcount yang di-polling tetap ringan.
 export async function getResults(
@@ -592,7 +639,8 @@ export async function getResults(
     { data: candidates },
     { count: voterCount },
     { count: votedCount },
-    totalVotesResult,
+    totalRowsResult,
+    counters,
     voters,
   ] = await Promise.all([
     db.from('settings').select('*').eq('id', 1).maybeSingle<SettingsRow>(),
@@ -600,13 +648,17 @@ export async function getResults(
     db.from('voters').select('id', { count: 'exact', head: true }),
     db.from('voters').select('id', { count: 'exact', head: true }).eq('has_voted', true),
     db.from('votes').select('id', { count: 'exact', head: true }),
+    getVoteCounters(),
     classBreakdownQuery,
   ])
 
-  // Suara dihitung di database (count) per paslon, bukan dengan mengunduh
-  // baris surat suara, sehingga hasil tetap utuh berapa pun jumlah suaranya.
-  if (totalVotesResult.error) throw new Error(`Gagal menghitung suara: ${totalVotesResult.error.message}`)
-  const totalVotes = totalVotesResult.count ?? 0
+  // Perolehan = penghitung per paslon (vote_counts, sejak migrasi
+  // supabase/security-update.sql) + baris surat suara lama di tabel votes yang
+  // belum dipindahkan. Keduanya dihitung di database, berapa pun jumlahnya, dan
+  // tetap benar sebelum maupun sesudah migrasi dijalankan.
+  if (totalRowsResult.error) throw new Error(`Gagal menghitung suara: ${totalRowsResult.error.message}`)
+  let totalVotes = totalRowsResult.count ?? 0
+  for (const value of counters.values()) totalVotes += value
 
   const candidateRows = candidates ?? []
   const voteCounts = await Promise.all(
@@ -616,7 +668,7 @@ export async function getResults(
         .select('id', { count: 'exact', head: true })
         .eq('candidate_number', candidate.number)
       if (error) throw new Error(`Gagal menghitung suara paslon ${candidate.number}: ${error.message}`)
-      return count ?? 0
+      return (count ?? 0) + (counters.get(candidate.number) ?? 0)
     }),
   )
 

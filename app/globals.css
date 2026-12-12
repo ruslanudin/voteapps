@@ -439,8 +439,8 @@ button:focus-visible, a:focus-visible { outline-color: #aa97ff; }
 .rk-lock-eyebrow { color: color-mix(in srgb, var(--app-accent, #d2f277) 86%, #fff); font-size: 8px; font-weight: 800; letter-spacing: 1.4px; }
 .rk-lock h2 { margin: 0; font-family: 'Space Grotesk', 'Manrope', sans-serif; font-size: clamp(21px, 2.6vw, 29px); font-weight: 700; line-height: 1.1; letter-spacing: -.4px; }
 .rk-lock p { max-width: 54ch; margin: 0; color: #ffffffc4; font-size: 10px; line-height: 1.65; }
-.rk-lock-form { display: flex; gap: 8px; width: min(460px, 100%); margin-top: 5px; }
-.rk-lock-form input { flex: 1; min-width: 0; height: 42px; padding: 0 12px; border: 1px solid #ffffff33; border-radius: 8px; outline: none; color: #fff; background: #ffffff12; font-family: inherit; font-size: 11px; }
+.rk-lock-form { display: flex; flex-wrap: wrap; gap: 8px; width: min(560px, 100%); margin-top: 5px; }
+.rk-lock-form input { flex: 1 1 160px; min-width: 0; height: 42px; padding: 0 12px; border: 1px solid #ffffff33; border-radius: 8px; outline: none; color: #fff; background: #ffffff12; font-family: inherit; font-size: 11px; }
 .rk-lock-form input::placeholder { color: #ffffff8c; }
 .rk-lock-form input:focus { border-color: color-mix(in srgb, var(--app-accent, #d2f277) 58%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-accent, #d2f277) 18%, transparent); }
 .rk-lock-form button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; padding: 0 16px; border: 0; border-radius: 8px; color: var(--app-background, #241d3c); background: var(--app-accent, #d2f277); font-family: inherit; font-size: 10px; font-weight: 800; white-space: nowrap; }
