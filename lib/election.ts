@@ -6,6 +6,9 @@ export type Candidate = {
   initials: string
   photo?: string
   vicePhoto?: string
+  // Foto gabungan ketua & wakil (supabase/foto-header-paslon.sql). Bila diisi,
+  // kartu pemilih memakai foto ini; bila kosong, memakai foto masing-masing.
+  pairPhoto?: string
   profile: string
   vision: string
   program: string
@@ -72,6 +75,8 @@ export type ElectionSettings = {
   endDate: string
   status: 'draft' | 'active' | 'closed'
   theme: 'violet' | 'emerald' | 'sunset' | 'ocean' | 'midnight'
+  // Foto header event di halaman pemilih (supabase/foto-header-paslon.sql).
+  headerPhoto?: string
 }
 
 export const electionStorageKey = 'suarakita-election'

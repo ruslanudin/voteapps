@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, CalendarDays, FileText, GraduationCap, LockKeyhole, LogOut, Mail, Palette, Printer, RefreshCw, RotateCcw, Save, School, Trash2, Upload, UserPlus, Users, Vote } from 'lucide-react'
 import * as XLSX from 'xlsx'
 import { Candidate, ElectionData, ElectionSettings, ReportSettings, Voter, defaultCandidates, defaultElectionSettings, defaultReportSettings, defaultVoters, makeRandomToken, normalizeToken } from '@/lib/election'
+import { blobToDataUrl, compressImage, isInlinePhoto, PHOTO_SIZES, PhotoStorageMissingError, uploadPhoto, type PhotoKind } from '@/lib/image'
 import { importVotersFromWorkbook } from '@/lib/voter-import'
 
 type AdminVoter = Voter & { statusDirty?: boolean }
@@ -116,6 +117,7 @@ export default function AdminPage() {
       }
       setData(json)
       setLoaded(true)
+      void migrateInlinePhotos(json)
       return true
     } catch {
       setLoaded(false)
@@ -583,22 +585,94 @@ export default function AdminPage() {
     }
   }
 
-  function uploadCandidatePhoto(index: number, field: 'photo' | 'vicePhoto', file?: File) {
+  // Foto dikecilkan & diubah ke WebP di browser, lalu disimpan sebagai berkas
+  // di Supabase Storage. Database hanya menyimpan alamatnya, sehingga halaman
+  // pemilih tetap ringan. Bila penyimpanan berkas belum dibuat, foto WebP
+  // disimpan dengan cara lama agar admin tetap bisa bekerja.
+  async function preparePhoto(source: File | string, kind: PhotoKind): Promise<{ value: string; stored: boolean }> {
+    const blob = await compressImage(source, PHOTO_SIZES[kind])
+    try {
+      const url = await uploadPhoto(blob, kind, window.sessionStorage.getItem('suarakita-admin'))
+      return { value: url, stored: true }
+    } catch (error) {
+      if (!(error instanceof PhotoStorageMissingError)) throw error
+      return { value: await blobToDataUrl(blob), stored: false }
+    }
+  }
+
+  const STORAGE_HINT = 'Jalankan supabase/foto-storage.sql di Supabase SQL Editor agar foto dimuat cepat.'
+
+  async function uploadCandidatePhoto(index: number, field: 'photo' | 'vicePhoto' | 'pairPhoto', file?: File) {
     if (!file) return
-    if (!file.type.startsWith('image/')) {
-      setNotice('Foto calon harus berupa gambar.')
-      return
+    setNotice('Mengunggah foto…')
+    try {
+      const kind: PhotoKind = field === 'pairPhoto' ? 'paslon' : field === 'photo' ? 'ketua' : 'wakil'
+      const { value, stored } = await preparePhoto(file, kind)
+      updateCandidate(index, field, value)
+      setNotice(stored ? 'Foto berhasil diunggah. Tekan Simpan semua.' : `Foto dipilih. ${STORAGE_HINT} Lalu tekan Simpan semua.`)
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Foto tidak dapat dibaca.')
     }
-    if (file.size > 2 * 1024 * 1024) {
-      setNotice('Ukuran foto maksimal 2 MB.')
-      return
+  }
+
+  async function uploadHeaderPhoto(file?: File) {
+    if (!file) return
+    setNotice('Mengunggah foto header…')
+    try {
+      const { value, stored } = await preparePhoto(file, 'header')
+      updateSettings('headerPhoto', value)
+      setNotice(stored
+        ? 'Foto header berhasil diunggah. Tekan Simpan semua untuk menampilkannya di halaman pemilih.'
+        : `Foto header dipilih. ${STORAGE_HINT} Lalu tekan Simpan semua.`)
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Foto tidak dapat dibaca.')
     }
-    const reader = new FileReader()
-    reader.onload = () => {
-      updateCandidate(index, field, String(reader.result))
-      setNotice('Foto berhasil dipilih. Tekan Simpan semua.')
+  }
+
+  // Foto lama yang masih tersimpan sebagai teks base64 dikecilkan, diubah ke
+  // WebP, dan dipindah ke penyimpanan berkas sekali saat dashboard dibuka.
+  // Admin cukup menekan Simpan semua untuk menerapkannya.
+  const photoMigrationRef = useRef(false)
+  async function migrateInlinePhotos(source: ElectionData) {
+    if (photoMigrationRef.current) return
+    const jobs: { kind: PhotoKind; value: string; index: number; field: 'headerPhoto' | 'photo' | 'vicePhoto' | 'pairPhoto' }[] = []
+    if (isInlinePhoto(source.settings.headerPhoto)) jobs.push({ kind: 'header', value: source.settings.headerPhoto, index: -1, field: 'headerPhoto' })
+    source.candidates.forEach((candidate, index) => {
+      if (isInlinePhoto(candidate.pairPhoto)) jobs.push({ kind: 'paslon', value: candidate.pairPhoto, index, field: 'pairPhoto' })
+      if (isInlinePhoto(candidate.photo)) jobs.push({ kind: 'ketua', value: candidate.photo, index, field: 'photo' })
+      if (isInlinePhoto(candidate.vicePhoto)) jobs.push({ kind: 'wakil', value: candidate.vicePhoto, index, field: 'vicePhoto' })
+    })
+    if (jobs.length === 0) return
+    photoMigrationRef.current = true
+    const token = window.sessionStorage.getItem('suarakita-admin')
+    let moved = 0
+    for (const job of jobs) {
+      try {
+        const url = await uploadPhoto(await compressImage(job.value, PHOTO_SIZES[job.kind]), job.kind, token)
+        // Jangan menimpa foto yang sudah diganti admin selama proses berjalan.
+        const { field, index, value } = job
+        setData((current) => {
+          if (field === 'headerPhoto') {
+            return current.settings.headerPhoto === value ? { ...current, settings: { ...current.settings, headerPhoto: url } } : current
+          }
+          return {
+            ...current,
+            candidates: current.candidates.map((candidate, candidateIndex) =>
+              candidateIndex === index && candidate[field] === value ? { ...candidate, [field]: url } : candidate,
+            ),
+          }
+        })
+        moved += 1
+      } catch (error) {
+        if (error instanceof PhotoStorageMissingError) {
+          setNotice(`Foto masih tersimpan dengan cara lama sehingga lambat dimuat. ${STORAGE_HINT} Lalu buka ulang dashboard ini.`)
+          return
+        }
+      }
     }
-    reader.readAsDataURL(file)
+    if (moved > 0) {
+      setNotice(`${moved} foto lama sudah dikecilkan dan diubah ke WebP. Tekan Simpan semua untuk menerapkannya di halaman pemilih.`)
+    }
   }
 
   function logout() {
@@ -673,6 +747,15 @@ export default function AdminPage() {
                 <label>MULAI (WIB)<input type="datetime-local" value={data.settings.startDate} onChange={(event) => updateSettings('startDate', event.target.value)} /></label>
                 <label>SELESAI (WIB)<input type="datetime-local" value={data.settings.endDate} onChange={(event) => updateSettings('endDate', event.target.value)} /></label>
                 <p className="admin-helper">Jam Mulai dan Selesai dibaca sebagai <strong>WIB</strong> dan dipakai hitung mundur di halaman pemilih. Surat suara tetap dibuka dan ditutup lewat <strong>Status</strong> di bawah ini.</p>
+                <div className="span-2 header-photo-field">
+                  <span className="header-photo-label">FOTO HEADER (opsional)</span>
+                  {data.settings.headerPhoto ? <img className="header-photo-preview" src={data.settings.headerPhoto} alt="Pratinjau foto header" /> : null}
+                  <div className="header-photo-actions">
+                    <label className="admin-secondary header-photo-upload"><Upload size={14} /> {data.settings.headerPhoto ? 'Ganti foto header' : 'Unggah foto header'}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => { void uploadHeaderPhoto(event.target.files?.[0]); event.target.value = '' }} /></label>
+                    {data.settings.headerPhoto ? <button type="button" className="admin-secondary" onClick={() => updateSettings('headerPhoto', '')}><Trash2 size={14} /> Hapus foto header</button> : null}
+                  </div>
+                  <p className="admin-helper">Tampil di bagian atas halaman pemilih, misalnya foto bersama ketiga paslon. Foto tegak (poster) maupun mendatar bisa dipakai dan otomatis dikecilkan. Tanpa foto, header tampil seperti biasa.</p>
+                </div>
                 <label className="span-2">STATUS<select value={data.settings.status} onChange={(event) => updateSettings('status', event.target.value)}><option value="draft">Draft</option><option value="active">Berlangsung</option><option value="closed">Ditutup</option></select></label>
                 <p className="admin-helper">Surat suara hanya terbuka saat status <strong>Berlangsung</strong>. Saat status diubah menjadi <strong>Ditutup</strong> dan disimpan, pemilihan berhenti untuk semua pemilih (termasuk yang terdaftar dan belum memilih), hasil final terbuka untuk siapa saja, serta tombol <strong>Berita Acara PDF</strong> aktif di kanan atas. Atur logo sekolah pada tab <strong>Sekolah</strong>, serta nomor dan penanda tangan dokumen pada tab <strong>Berita Acara</strong>.</p>
                 {data.settings.status === 'closed' && pendingCount > 0 && (
@@ -747,11 +830,22 @@ export default function AdminPage() {
 
         {tab === 'candidates' && (
           <section className="admin-card">
-            <div className="admin-card-heading"><div><h2>Pasangan calon</h2><p>Isi nama, kelas, slogan, visi, misi, dan program kerja. Unggah foto ketua dan foto wakil secara terpisah, bukan foto gabungan.</p></div><button className="admin-secondary" onClick={addCandidate}><UserPlus size={15} /> Tambah paslon</button></div>
+            <div className="admin-card-heading"><div><h2>Pasangan calon</h2><p>Isi nama, kelas, slogan, visi, misi, dan program kerja. Foto bisa berupa satu foto gabungan paslon, atau foto ketua dan wakil masing-masing. Bila foto gabungan diisi, kartu pemilih memakai foto gabungan.</p></div><button className="admin-secondary" onClick={addCandidate}><UserPlus size={15} /> Tambah paslon</button></div>
             <div className="candidate-admin-list">
               {data.candidates.map((candidate, index) => (
                 <div className="candidate-admin-card" key={index}>
-                  <div className="candidate-admin-number"><span>PASLON</span><input value={candidate.number} onChange={(event) => updateCandidate(index, 'number', event.target.value)} /><label className="candidate-photo-upload">{candidate.photo ? <img src={candidate.photo} alt={`Foto calon ketua paslon ${candidate.number}`} /> : <Upload size={16} />}<span>{candidate.photo ? 'Ganti foto ketua' : 'Foto ketua'}</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => uploadCandidatePhoto(index, 'photo', event.target.files?.[0])} /></label><label className="candidate-photo-upload">{candidate.vicePhoto ? <img src={candidate.vicePhoto} alt={`Foto wakil ketua paslon ${candidate.number}`} /> : <Upload size={16} />}<span>{candidate.vicePhoto ? 'Ganti foto wakil' : 'Foto wakil'}</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => uploadCandidatePhoto(index, 'vicePhoto', event.target.files?.[0])} /></label></div>
+                  <div className="candidate-admin-number"><span>PASLON</span><input value={candidate.number} onChange={(event) => updateCandidate(index, 'number', event.target.value)} />
+                    {([
+                      { field: 'pairPhoto', label: 'Foto gabungan', alt: 'Foto gabungan paslon' },
+                      { field: 'photo', label: 'Foto ketua', alt: 'Foto calon ketua paslon' },
+                      { field: 'vicePhoto', label: 'Foto wakil', alt: 'Foto calon wakil ketua paslon' },
+                    ] as const).map(({ field, label, alt }) => (
+                      <div className="candidate-photo-slot" key={field}>
+                        <label className={`candidate-photo-upload ${field === 'pairPhoto' ? 'is-pair' : ''}`}>{candidate[field] ? <img src={candidate[field]} alt={`${alt} ${candidate.number}`} /> : <Upload size={16} />}<span>{candidate[field] ? `Ganti ${label.toLowerCase()}` : label}</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => { void uploadCandidatePhoto(index, field, event.target.files?.[0]); event.target.value = '' }} /></label>
+                        {candidate[field] ? <button type="button" className="photo-remove" onClick={() => updateCandidate(index, field, '')}>Hapus</button> : null}
+                      </div>
+                    ))}
+                  </div>
                   <div className="admin-form-grid candidate-fields">
                     <label>CALON KETUA<input value={candidate.president} onChange={(event) => updateCandidate(index, 'president', event.target.value)} /></label>
                     <label>CALON WAKIL KETUA<input value={candidate.vice} onChange={(event) => updateCandidate(index, 'vice', event.target.value)} /></label>
