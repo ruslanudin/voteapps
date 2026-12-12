@@ -919,3 +919,10 @@ body { font-size: 16px; line-height: 1.55; }
 @media (max-width: 600px) {
   .hero-photo img { border-radius: 0; }
 }
+
+/* ===== Kredit pengembang di footer ===== */
+.footer-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
+.footer-credit { font-size: 12px; letter-spacing: .2px; opacity: .8; }
+@media (max-width: 600px) {
+  .footer-credit { font-size: 11px; }
+}
