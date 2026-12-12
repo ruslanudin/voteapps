@@ -365,7 +365,7 @@ export default function ResultsPage({ initialSettings }: { initialSettings: Elec
         </>
       )}
 
-      <footer className="footer"><a className="brand footer-brand" href="/"><span className="brand-mark"><Vote size={17} /></span><span>suara<span className="brand-light">kita</span></span></a><span>Demokrasi dimulai dari suara kita.</span><span className="footer-meta"><span>© 2026 OSIS {settings.schoolName}</span><span className="footer-credit">Dikembangkan oleh alsyamsDev Production</span></span></footer>
+      <footer className="footer"><a className="brand footer-brand" href="/"><span className="brand-mark"><Vote size={17} /></span><span>suara<span className="brand-light">kita</span></span></a><span>Demokrasi dimulai dari suara kita.</span><span className="footer-meta"><span>© 2026 alsyamsDev Production</span><span className="footer-credit">Digunakan untuk Pemilihan OSIS {settings.schoolName}</span></span></footer>
     </main>
   )
 }
