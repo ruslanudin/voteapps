@@ -650,14 +650,15 @@ export default function AdminPage() {
       try {
         const url = await uploadPhoto(await compressImage(job.value, PHOTO_SIZES[job.kind]), job.kind, token)
         // Jangan menimpa foto yang sudah diganti admin selama proses berjalan.
+        const { field, index, value } = job
         setData((current) => {
-          if (job.field === 'headerPhoto') {
-            return current.settings.headerPhoto === job.value ? { ...current, settings: { ...current.settings, headerPhoto: url } } : current
+          if (field === 'headerPhoto') {
+            return current.settings.headerPhoto === value ? { ...current, settings: { ...current.settings, headerPhoto: url } } : current
           }
           return {
             ...current,
             candidates: current.candidates.map((candidate, candidateIndex) =>
-              candidateIndex === job.index && candidate[job.field] === job.value ? { ...candidate, [job.field]: url } : candidate,
+              candidateIndex === index && candidate[field] === value ? { ...candidate, [field]: url } : candidate,
             ),
           }
         })
