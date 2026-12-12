@@ -1,7 +1,7 @@
 'use client'
 
-import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, BarChart3, CalendarDays, FileText, GraduationCap, LockKeyhole, LogOut, Mail, Palette, Printer, RefreshCw, RotateCcw, Save, School, Trash2, Upload, UserPlus, Users, Vote } from 'lucide-react'
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, BarChart3, CalendarDays, FileText, GraduationCap, LockKeyhole, LogOut, Mail, Palette, Printer, RefreshCw, RotateCcw, Save, School, Search, Trash2, Upload, UserPlus, Users, Vote } from 'lucide-react'
 import * as XLSX from 'xlsx'
 import { Candidate, ElectionData, ElectionSettings, ReportSettings, Voter, defaultCandidates, defaultElectionSettings, defaultReportSettings, defaultVoters, effectiveStatus, makeRandomToken, normalizeToken } from '@/lib/election'
 import { formatMoment, parseWibDateTime } from '@/lib/schedule'
@@ -114,7 +114,29 @@ export default function AdminPage() {
   const [generatedIds, setGeneratedIds] = useState<Set<string>>(() => new Set())
   // Indeks pemilih yang dicentang untuk aksi massal (hapus/ubah kelas/status).
   const [selectedVoters, setSelectedVoters] = useState<Set<number>>(() => new Set())
+  // Form tambah pemilih di atas daftar, plus pencarian dan halaman agar daftar
+  // ribuan pemilih tidak perlu digulir sampai bawah.
+  const [newVoter, setNewVoter] = useState({ id: '', name: '', className: '', token: '' })
+  const [newVoterError, setNewVoterError] = useState('')
+  const newVoterIdRef = useRef<HTMLInputElement>(null)
+  const [voterQuery, setVoterQuery] = useState('')
+  const [voterPage, setVoterPage] = useState(0)
   const selectAllRef = useRef<HTMLInputElement>(null)
+  const VOTERS_PER_PAGE = 50
+  // Indeks asli pemilih yang cocok dengan pencarian (NIS/NISN, nama, kelas, token).
+  const visibleVoterIndexes = useMemo(() => {
+    const query = voterQuery.trim().toLowerCase()
+    const all = data.voters.map((_, index) => index)
+    if (!query) return all
+    return all.filter((index) => {
+      const voter = data.voters[index]
+      return [voter.id, voter.name, voter.className, voter.token].some((value) => String(value ?? '').toLowerCase().includes(query))
+    })
+  }, [data.voters, voterQuery])
+  const voterPageCount = Math.max(1, Math.ceil(visibleVoterIndexes.length / VOTERS_PER_PAGE))
+  const currentVoterPage = Math.min(voterPage, voterPageCount - 1)
+  const pagedVoterIndexes = visibleVoterIndexes.slice(currentVoterPage * VOTERS_PER_PAGE, (currentVoterPage + 1) * VOTERS_PER_PAGE)
+  const allVotersSelected = visibleVoterIndexes.length > 0 && visibleVoterIndexes.every((index) => selectedVoters.has(index))
   // Hanya satu permintaan muat awal yang boleh berjalan, dan respons yang
   // datang terlambat (mis. setelah admin menambah/mengimpor pemilih) tidak
   // boleh menimpa perubahan yang belum disimpan.
@@ -173,8 +195,9 @@ export default function AdminPage() {
   useEffect(() => {
     const checkbox = selectAllRef.current
     if (!checkbox) return
-    checkbox.indeterminate = selectedVoters.size > 0 && selectedVoters.size < data.voters.length
-  }, [selectedVoters, data.voters.length])
+    const selectedShown = visibleVoterIndexes.filter((index) => selectedVoters.has(index)).length
+    checkbox.indeterminate = selectedShown > 0 && selectedShown < visibleVoterIndexes.length
+  }, [selectedVoters, visibleVoterIndexes])
 
   async function login(event: FormEvent) {
     event.preventDefault()
@@ -439,26 +462,46 @@ export default function AdminPage() {
     }))
   }
 
-  async function addVoter() {
-    const ok = await askConfirm({
-      tone: 'primary',
-      icon: 'plus',
-      title: 'Tambah pemilih baru?',
-      message: 'Baris pemilih kosong dengan token undangan baru akan ditambahkan di akhir daftar. Isi nama, kelas, dan NISN/NIS, lalu tekan Simpan semua.',
-      confirmLabel: 'Tambah pemilih',
-    })
-    if (!ok) return
-    setNotice('Pemilih baru ditambahkan di akhir daftar. Lengkapi datanya, lalu tekan Simpan semua.')
-    setData((current) => {
-      const taken = new Set(current.voters.map((voter) => normalizeToken(voter.token)).filter(Boolean))
-      return {
-        ...current,
-        voters: [
-          ...current.voters,
-          { id: '', name: '', className: '', hasVoted: false, token: makeRandomToken(taken) },
-        ],
-      }
-    })
+  // Token baru untuk form tambah pemilih, unik terhadap daftar yang ada.
+  function freshNewVoterToken() {
+    const taken = new Set(data.voters.map((voter) => normalizeToken(voter.token)).filter(Boolean))
+    return makeRandomToken(taken)
+  }
+
+  function addVoter(event: FormEvent) {
+    event.preventDefault()
+    const id = newVoter.id.trim()
+    const name = newVoter.name.trim()
+    const className = newVoter.className.trim()
+    if (!id || !name) {
+      setNewVoterError('Isi NIS/NISN dan nama dulu.')
+      return
+    }
+    if (data.voters.some((voter) => voter.id.trim() === id)) {
+      setNewVoterError(`NIS/NISN ${id} sudah ada di daftar.`)
+      return
+    }
+    const taken = new Set(data.voters.map((voter) => normalizeToken(voter.token)).filter(Boolean))
+    let token = normalizeToken(newVoter.token)
+    if (token && taken.has(token)) {
+      setNewVoterError(`Token ${token} sudah dipakai pemilih lain. Tekan tombol ↻ untuk token baru.`)
+      return
+    }
+    if (!token) token = makeRandomToken(taken)
+    setData((current) => ({
+      ...current,
+      voters: [{ id, name, className, hasVoted: false, token }, ...current.voters],
+    }))
+    // Pemilih baru masuk di baris pertama, jadi indeks yang dicentang bergeser satu.
+    setSelectedVoters((current) => new Set([...current].map((index) => index + 1)))
+    setVoterQuery('')
+    setVoterPage(0)
+    setNewVoterError('')
+    taken.add(token)
+    // Kelas dibiarkan agar menambah beberapa siswa sekelas lebih cepat.
+    setNewVoter({ id: '', name: '', className, token: makeRandomToken(taken) })
+    setNotice(`${name} ditambahkan di baris teratas. Tekan Simpan semua untuk menerapkan.`)
+    newVoterIdRef.current?.focus()
   }
 
   function updateVoter(index: number, field: keyof Voter, value: string | boolean) {
@@ -568,10 +611,15 @@ export default function AdminPage() {
     })
   }
 
+  // Kotak "pilih semua" memilih semua pemilih yang cocok dengan pencarian
+  // (semua halaman), atau seluruh daftar bila pencarian kosong.
   function toggleSelectAllVoters() {
-    setSelectedVoters((current) =>
-      current.size === data.voters.length ? new Set() : new Set(data.voters.map((_, index) => index)),
-    )
+    setSelectedVoters((current) => {
+      const next = new Set(current)
+      if (allVotersSelected) visibleVoterIndexes.forEach((index) => next.delete(index))
+      else visibleVoterIndexes.forEach((index) => next.add(index))
+      return next
+    })
   }
 
   function bulkSetClass() {
@@ -782,7 +830,6 @@ export default function AdminPage() {
     setLoggedIn(false)
   }
 
-  const allVotersSelected = data.voters.length > 0 && selectedVoters.size === data.voters.length
 
   if (!loggedIn) {
     return (
@@ -917,8 +964,23 @@ export default function AdminPage() {
 
         {tab === 'voters' && (
           <section className="admin-card">
-            <div className="admin-card-heading"><div><h2>Daftar pemilih</h2><p>NIS/NISN dan token undangan menjadi identitas untuk masuk surat suara.</p></div><div className="admin-card-actions"><label className="admin-secondary import-button"><Upload size={15} /> Impor CSV/XLS<input type="file" accept=".csv,.xls,.xlsx" onChange={(event) => { importVoters(event.target.files?.[0]); event.target.value = '' }} /></label><button className="admin-secondary" onClick={generateMissingTokens}><RefreshCw size={15} /> Lengkapi token</button><button className="admin-secondary" onClick={addVoter}><UserPlus size={15} /> Tambah pemilih</button><button className="admin-reset" onClick={clearAllVoters} disabled={!data.voters.length}><Trash2 size={15} /> Hapus semua</button></div></div>
-            <p className="admin-helper">Impor mencari kolom <strong>Nama</strong> (wajib), <strong>NISN/NIS</strong>, dan <strong>Kelas</strong> pada baris judul — urutan kolom bebas. Bila NISN/NIS tidak ada, nomor dibuat <strong>acak 10 digit</strong> (mis. <strong>4821093375</strong>) dan ditandai kuning sebagai pengingat — semua kolom NIS/NISN tetap bisa diedit kapan saja. Setiap pemilih baru otomatis mendapat <strong>token undangan 6 karakter</strong> yang tercetak pada surat undangan; token bisa dibuat ulang per baris dengan tombol <strong>↻</strong>. Bila file memiliki beberapa sheet, hanya <strong>sheet aktif</strong> yang dibaca; NISN/NIS yang sudah terdaftar dilewati. <strong>Reset pemilihan tidak menghapus daftar ini</strong> — untuk mengosongkannya pakai tombol <strong>Hapus semua</strong> lalu <strong>Simpan semua</strong>.</p>
+            <div className="admin-card-heading"><div><h2>Daftar pemilih</h2><p>NIS/NISN dan token undangan menjadi identitas untuk masuk surat suara.</p></div><div className="admin-card-actions"><label className="admin-secondary import-button"><Upload size={15} /> Impor CSV/XLS<input type="file" accept=".csv,.xls,.xlsx" onChange={(event) => { importVoters(event.target.files?.[0]); event.target.value = '' }} /></label><button className="admin-secondary" onClick={generateMissingTokens}><RefreshCw size={15} /> Lengkapi token</button><button className="admin-reset" onClick={clearAllVoters} disabled={!data.voters.length}><Trash2 size={15} /> Hapus semua</button></div></div>
+            <form className="voter-add" onSubmit={addVoter} aria-label="Tambah pemilih">
+              <div className="voter-add-title"><UserPlus size={16} /> <strong>Tambah pemilih</strong><span>Masuk di baris teratas daftar. Kelas tetap terisi untuk siswa berikutnya.</span></div>
+              <div className="voter-add-fields">
+                <label>NIS/NISN<input ref={newVoterIdRef} value={newVoter.id} onChange={(event) => { setNewVoter((current) => ({ ...current, id: event.target.value })); setNewVoterError('') }} placeholder="Nomor induk" inputMode="numeric" /></label>
+                <label>NAMA<input value={newVoter.name} onChange={(event) => { setNewVoter((current) => ({ ...current, name: event.target.value })); setNewVoterError('') }} placeholder="Nama siswa" /></label>
+                <label>KELAS<input value={newVoter.className} onChange={(event) => setNewVoter((current) => ({ ...current, className: event.target.value }))} placeholder="mis. 8A" /></label>
+                <label>TOKEN<div className="voter-add-token"><input className="token-input" value={newVoter.token} onFocus={() => { if (!newVoter.token) setNewVoter((current) => ({ ...current, token: freshNewVoterToken() })) }} onChange={(event) => { setNewVoter((current) => ({ ...current, token: event.target.value.toUpperCase() })); setNewVoterError('') }} placeholder="Acak" maxLength={6} /><button type="button" className="admin-refresh-button" aria-label="Buat token baru" title="Buat token baru" onClick={() => setNewVoter((current) => ({ ...current, token: freshNewVoterToken() }))}><RefreshCw size={13} /></button></div></label>
+                <button type="submit" className="admin-primary voter-add-submit"><UserPlus size={15} /> Tambah</button>
+              </div>
+              {newVoterError ? <p className="voter-add-error" role="alert">{newVoterError}</p> : null}
+            </form>
+            <div className="voter-search">
+              <label className="voter-search-box"><Search size={15} /><input type="search" value={voterQuery} onChange={(event) => { setVoterQuery(event.target.value); setVoterPage(0) }} placeholder="Cari NIS/NISN, nama, kelas, atau token" aria-label="Cari pemilih" /></label>
+              <span className="voter-search-count">{voterQuery.trim() ? `${visibleVoterIndexes.length.toLocaleString('id-ID')} dari ${data.voters.length.toLocaleString('id-ID')} pemilih` : `${data.voters.length.toLocaleString('id-ID')} pemilih`}</span>
+            </div>
+            <details className="admin-helper voter-help"><summary>Petunjuk impor dan token</summary>Impor mencari kolom <strong>Nama</strong> (wajib), <strong>NISN/NIS</strong>, dan <strong>Kelas</strong> pada baris judul — urutan kolom bebas. Bila NISN/NIS tidak ada, nomor dibuat <strong>acak 10 digit</strong> (mis. <strong>4821093375</strong>) dan ditandai kuning sebagai pengingat — semua kolom NIS/NISN tetap bisa diedit kapan saja. Setiap pemilih baru otomatis mendapat <strong>token undangan 6 karakter</strong> yang tercetak pada surat undangan; token bisa dibuat ulang per baris dengan tombol <strong>↻</strong>. Bila file memiliki beberapa sheet, hanya <strong>sheet aktif</strong> yang dibaca; NISN/NIS yang sudah terdaftar dilewati. <strong>Reset pemilihan tidak menghapus daftar ini</strong> — untuk mengosongkannya pakai tombol <strong>Hapus semua</strong> lalu <strong>Simpan semua</strong>.</details>
             {selectedVoters.size > 0 && (
               <div className="admin-table-toolbar">
                 <span><strong>{selectedVoters.size}</strong> pemilih dipilih</span>
@@ -932,8 +994,8 @@ export default function AdminPage() {
               </div>
             )}
             <div className="admin-table">
-              <div className="admin-table-head"><span className="admin-select-cell"><input type="checkbox" ref={selectAllRef} checked={allVotersSelected} onChange={toggleSelectAllVoters} aria-label="Pilih semua pemilih" /></span><span>NIS/NISN</span><span>NAMA</span><span>KELAS</span><span>TOKEN</span><span>STATUS</span><span /></div>
-              {data.voters.map((voter, index) => (
+              <div className="admin-table-head"><span className="admin-select-cell"><input type="checkbox" ref={selectAllRef} checked={allVotersSelected} onChange={toggleSelectAllVoters} aria-label={voterQuery.trim() ? 'Pilih semua hasil pencarian' : 'Pilih semua pemilih'} /></span><span>NIS/NISN</span><span>NAMA</span><span>KELAS</span><span>TOKEN</span><span>STATUS</span><span /></div>
+              {pagedVoterIndexes.map((index) => { const voter = data.voters[index]; return (
                 <div className="admin-table-row" key={index}>
                   <span className="admin-select-cell"><input type="checkbox" checked={selectedVoters.has(index)} onChange={() => toggleVoterSelected(index)} aria-label={`Pilih ${voter.name || voter.id || 'pemilih'}`} /></span>
                   <input value={voter.id} className={generatedIds.has(voter.id.trim()) ? 'auto-id' : undefined} title={generatedIds.has(voter.id.trim()) ? 'Nomor ini dibuat acak (10 digit) karena file tidak memuat NISN/NIS. Boleh dipakai apa adanya atau diganti dengan nomor asli — kolom tetap bisa diedit.' : undefined} onChange={(event) => updateVoter(index, 'id', event.target.value)} placeholder="Nomor identitas" />
@@ -946,8 +1008,16 @@ export default function AdminPage() {
                   <label className="admin-status-toggle"><input type="checkbox" checked={voter.hasVoted} onChange={(event) => toggleVoterStatus(index, event.target.checked)} /><span>{voter.hasVoted ? 'Sudah' : 'Belum'}</span></label>
                   <button className="admin-icon-button" aria-label="Hapus pemilih" onClick={() => removeVoter(index)}><Trash2 size={15} /></button>
                 </div>
-              ))}
+              ) })}
+              {!pagedVoterIndexes.length ? <p className="voter-empty">{voterQuery.trim() ? 'Tidak ada pemilih yang cocok dengan pencarian.' : 'Belum ada pemilih. Tambahkan lewat form di atas atau impor file.'}</p> : null}
             </div>
+            {voterPageCount > 1 ? (
+              <nav className="voter-pager" aria-label="Halaman daftar pemilih">
+                <button type="button" className="admin-secondary" onClick={() => setVoterPage(Math.max(0, currentVoterPage - 1))} disabled={currentVoterPage === 0}>Sebelumnya</button>
+                <span>Baris {currentVoterPage * VOTERS_PER_PAGE + 1}–{Math.min((currentVoterPage + 1) * VOTERS_PER_PAGE, visibleVoterIndexes.length)} dari {visibleVoterIndexes.length.toLocaleString('id-ID')} · halaman {currentVoterPage + 1}/{voterPageCount}</span>
+                <button type="button" className="admin-secondary" onClick={() => setVoterPage(Math.min(voterPageCount - 1, currentVoterPage + 1))} disabled={currentVoterPage >= voterPageCount - 1}>Berikutnya</button>
+              </nav>
+            ) : null}
           </section>
         )}
 
