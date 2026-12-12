@@ -1,6 +1,6 @@
 'use client'
 
-import { FormEvent, useEffect, useRef, useState } from 'react'
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, BarChart3, CalendarDays, FileText, GraduationCap, LockKeyhole, LogOut, Mail, Palette, Printer, RefreshCw, RotateCcw, Save, School, Trash2, Upload, UserPlus, Users, Vote } from 'lucide-react'
 import * as XLSX from 'xlsx'
 import { Candidate, ElectionData, ElectionSettings, ReportSettings, Voter, defaultCandidates, defaultElectionSettings, defaultReportSettings, defaultVoters, effectiveStatus, makeRandomToken, normalizeToken } from '@/lib/election'
@@ -8,6 +8,7 @@ import { formatMoment, parseWibDateTime } from '@/lib/schedule'
 import { blobToDataUrl, compressImage, isInlinePhoto, PHOTO_SIZES, PhotoStorageMissingError, uploadPhoto, type PhotoKind } from '@/lib/image'
 import { importVotersFromWorkbook } from '@/lib/voter-import'
 import TurnoutPanel from './turnout-panel'
+import { AdminToast, ConfirmDialog, toastTone, type ConfirmRequest } from './admin-feedback'
 
 type AdminVoter = Voter & { statusDirty?: boolean }
 
@@ -73,6 +74,29 @@ export default function AdminPage() {
     voters: defaultVoters,
   })
   const [notice, setNotice] = useState('')
+  // Notifikasi hilang sendiri: pesan baru selalu mendapat waktu tampil penuh,
+  // pesan galat tampil lebih lama, dan "Mengunggah…" menunggu hasilnya.
+  useEffect(() => {
+    if (!notice) return
+    const tone = toastTone(notice)
+    // Pesan yang meminta muat ulang tetap tampil sampai ditutup.
+    if (tone === 'loading' || (tone === 'error' && /muat ulang|buka ulang/i.test(notice))) return
+    const timer = window.setTimeout(() => setNotice(''), tone === 'error' ? 8000 : 5200)
+    return () => window.clearTimeout(timer)
+  }, [notice])
+  // Jendela konfirmasi: askConfirm() menunggu admin menekan tombol di jendela.
+  const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null)
+  const confirmResolver = useRef<((ok: boolean) => void) | null>(null)
+  const askConfirm = useCallback((request: ConfirmRequest) => new Promise<boolean>((resolve) => {
+    confirmResolver.current?.(false)
+    confirmResolver.current = resolve
+    setConfirmRequest(request)
+  }), [])
+  const closeConfirm = useCallback((ok: boolean) => {
+    confirmResolver.current?.(ok)
+    confirmResolver.current = null
+    setConfirmRequest(null)
+  }, [])
   // Jam acuan untuk keadaan status Terjadwal; diisi di browser saja.
   const [clock, setClock] = useState(0)
   useEffect(() => {
@@ -195,14 +219,12 @@ export default function AdminPage() {
   async function saveData(next: ElectionData = data) {
     if (!loaded) {
       setNotice('Data pemilihan belum termuat dari server. Muat ulang halaman sebelum menyimpan.')
-      window.setTimeout(() => setNotice(''), 4600)
       return
     }
 
     const problem = validateElection(next)
     if (problem) {
       setNotice(`Belum disimpan: ${problem}`)
-      window.setTimeout(() => setNotice(''), 5200)
       return
     }
 
@@ -210,9 +232,13 @@ export default function AdminPage() {
     // admin dikonfirmasi lebih dulu bila masih ada yang belum memilih.
     const pendingVoters = next.voters.filter((voter) => !voter.hasVoted).length
     if (next.settings.status === 'closed' && data.settings.status !== 'closed' && pendingVoters > 0) {
-      const confirmed = window.confirm(
-        `Tutup pemilihan sekarang? ${pendingVoters} pemilih terdaftar belum memakai hak suaranya dan tidak akan bisa memilih setelah status Ditutup disimpan.`,
-      )
+      const confirmed = await askConfirm({
+        tone: 'danger',
+        icon: 'warning',
+        title: 'Tutup pemilihan sekarang?',
+        message: `${pendingVoters} pemilih terdaftar belum memakai hak suaranya dan tidak akan bisa memilih setelah status Ditutup disimpan.`,
+        confirmLabel: 'Ya, tutup pemilihan',
+      })
       if (!confirmed) return
     }
 
@@ -257,21 +283,20 @@ export default function AdminPage() {
           const result = await persistReport(pendingReport, token)
           if (result === 'ok') {
             setReportDirty(false)
-            setNotice('Perubahan berhasil disimpan, termasuk identitas berita acara.')
+            setNotice('Semua perubahan sudah tersimpan, termasuk identitas berita acara.')
           } else if (result === 'missing') {
             setNotice('Data pemilihan tersimpan, tetapi identitas berita acara belum: jalankan supabase/report-settings.sql di Supabase.')
           } else {
             setNotice('Data pemilihan tersimpan, tetapi identitas berita acara gagal disimpan.')
           }
         } else if (refreshed) {
-          setNotice('Perubahan berhasil disimpan.')
+          setNotice('Semua perubahan sudah tersimpan dan langsung berlaku di halaman pemilih.')
         }
       }
     } catch {
       setNotice('Gagal menyimpan perubahan.')
     } finally {
       setSaving(false)
-      window.setTimeout(() => setNotice(''), 4600)
     }
   }
 
@@ -286,7 +311,6 @@ export default function AdminPage() {
     } else {
       setNotice('Gagal menyimpan identitas berita acara.')
     }
-    window.setTimeout(() => setNotice(''), 4600)
   }
 
   function updateReport<K extends keyof ReportSettings>(field: K, value: ReportSettings[K]) {
@@ -321,9 +345,15 @@ export default function AdminPage() {
   }
 
   async function handleReset() {
-    const confirmed = window.confirm(
-      'Reset pemilihan? Semua surat suara anonim akan dihapus dan seluruh pemilih kembali berstatus "Belum memilih". Daftar pemilih TETAP tersimpan (untuk mengosongkannya gunakan tombol Hapus semua di tab Pemilih). Tindakan ini tidak bisa dibatalkan.',
-    )
+    const confirmed = await askConfirm({
+      tone: 'danger',
+      icon: 'reset',
+      title: 'Reset pemilihan?',
+      message: 'Semua surat suara akan dihapus dan seluruh pemilih kembali berstatus "Belum memilih". Daftar pemilih tetap tersimpan.',
+      note: 'Reset langsung berlaku dan tidak bisa dibatalkan.',
+      confirmLabel: 'Ya, reset pemilihan',
+      requireText: 'RESET',
+    })
     if (!confirmed) return
     const token = window.sessionStorage.getItem('suarakita-admin')
     setResetting(true)
@@ -348,7 +378,6 @@ export default function AdminPage() {
       setNotice('Gagal mereset pemilihan.')
     } finally {
       setResetting(false)
-      window.setTimeout(() => setNotice(''), 3400)
     }
   }
 
@@ -368,8 +397,17 @@ export default function AdminPage() {
     }))
   }
 
-  function addCandidate() {
+  async function addCandidate() {
     const number = String(data.candidates.length + 1).padStart(2, '0')
+    const ok = await askConfirm({
+      tone: 'primary',
+      icon: 'plus',
+      title: `Tambah paslon ${number}?`,
+      message: `Kartu paslon ${number} yang masih kosong akan ditambahkan di bawah. Isi nama, visi, misi, dan fotonya, lalu tekan Simpan semua.`,
+      confirmLabel: 'Tambah paslon',
+    })
+    if (!ok) return
+    setNotice(`Paslon ${number} ditambahkan. Lengkapi datanya, lalu tekan Simpan semua.`)
     setData((current) => ({
       ...current,
       candidates: [
@@ -379,14 +417,38 @@ export default function AdminPage() {
     }))
   }
 
-  function removeCandidate(index: number) {
+  async function removeCandidate(index: number) {
+    const candidate = data.candidates[index]
+    if (!candidate) return
+    const ok = await askConfirm({
+      tone: 'danger',
+      title: `Hapus paslon ${candidate.number || index + 1}?`,
+      message: 'Data, foto, visi, misi, dan program kerja paslon ini ikut terhapus.',
+      details: [
+        { label: 'Calon ketua', value: candidate.president },
+        { label: 'Calon wakil', value: candidate.vice },
+      ],
+      note: 'Penghapusan berlaku setelah Simpan semua. Sebelum itu, muat ulang halaman untuk membatalkan.',
+      confirmLabel: 'Ya, hapus paslon',
+    })
+    if (!ok) return
+    setNotice(`Paslon ${candidate.number || index + 1} dihapus dari daftar. Tekan Simpan semua untuk menerapkan.`)
     setData((current) => ({
       ...current,
       candidates: current.candidates.filter((_, candidateIndex) => candidateIndex !== index),
     }))
   }
 
-  function addVoter() {
+  async function addVoter() {
+    const ok = await askConfirm({
+      tone: 'primary',
+      icon: 'plus',
+      title: 'Tambah pemilih baru?',
+      message: 'Baris pemilih kosong dengan token undangan baru akan ditambahkan di akhir daftar. Isi nama, kelas, dan NISN/NIS, lalu tekan Simpan semua.',
+      confirmLabel: 'Tambah pemilih',
+    })
+    if (!ok) return
+    setNotice('Pemilih baru ditambahkan di akhir daftar. Lengkapi datanya, lalu tekan Simpan semua.')
     setData((current) => {
       const taken = new Set(current.voters.map((voter) => normalizeToken(voter.token)).filter(Boolean))
       return {
@@ -438,24 +500,23 @@ export default function AdminPage() {
     const missing = data.voters.filter((voter) => !normalizeToken(voter.token)).length
     if (!missing) {
       setNotice('Semua pemilih sudah memiliki token undangan.')
-      window.setTimeout(() => setNotice(''), 3200)
       return
     }
     setData((current) => ({ ...current, voters: assignMissingTokens(current.voters) }))
     setNotice(`${missing} token undangan dibuat otomatis. Tekan Simpan semua untuk menerapkan.`)
-    window.setTimeout(() => setNotice(''), 4600)
   }
 
-  function bulkGenerateTokens() {
+  async function bulkGenerateTokens() {
     const count = selectedVoters.size
     if (!count) return
-    if (
-      !window.confirm(
-        `Buat token baru untuk ${count} pemilih terpilih? Undangan lama dengan token tersebut tidak berlaku lagi.`,
-      )
-    ) {
-      return
-    }
+    const ok = await askConfirm({
+      tone: 'danger',
+      icon: 'refresh',
+      title: `Buat token baru untuk ${count} pemilih?`,
+      message: 'Undangan lama milik pemilih terpilih tidak berlaku lagi, jadi undangannya perlu dicetak ulang.',
+      confirmLabel: 'Ya, buat token baru',
+    })
+    if (!ok) return
     setData((current) => {
       const taken = new Set(current.voters.map((voter) => normalizeToken(voter.token)).filter(Boolean))
       return {
@@ -469,10 +530,27 @@ export default function AdminPage() {
       }
     })
     setNotice(`Token baru dibuat untuk ${count} pemilih terpilih. Tekan Simpan semua untuk menerapkan.`)
-    window.setTimeout(() => setNotice(''), 4600)
   }
 
-  function removeVoter(index: number) {
+  async function removeVoter(index: number) {
+    const voter = data.voters[index]
+    if (!voter) return
+    const ok = await askConfirm({
+      tone: 'danger',
+      title: 'Hapus pemilih ini?',
+      message: voter.hasVoted
+        ? 'Pemilih ini sudah memilih. Namanya akan hilang dari daftar dan dari surat undangan.'
+        : 'Pemilih ini akan hilang dari daftar dan tidak bisa memilih dengan token undangannya.',
+      details: [
+        { label: 'Nama', value: voter.name },
+        { label: 'Kelas', value: voter.className },
+        { label: 'NISN/NIS', value: voter.id },
+      ],
+      note: 'Penghapusan berlaku setelah Simpan semua. Sebelum itu, muat ulang halaman untuk membatalkan.',
+      confirmLabel: 'Ya, hapus pemilih',
+    })
+    if (!ok) return
+    setNotice(`${voter.name || 'Pemilih'} dihapus dari daftar. Tekan Simpan semua untuk menerapkan.`)
     setData((current) => ({
       ...current,
       voters: current.voters.filter((_, voterIndex) => voterIndex !== index),
@@ -516,26 +594,41 @@ export default function AdminPage() {
     }))
   }
 
-  function deleteSelectedVoters() {
+  async function deleteSelectedVoters() {
     const count = selectedVoters.size
     if (!count) return
-    if (!window.confirm(`Hapus ${count} pemilih terpilih dari daftar? Perubahan diterapkan setelah menekan Simpan semua.`)) return
+    const names = data.voters.filter((_, index) => selectedVoters.has(index)).map((voter) => voter.name || voter.id || 'Tanpa nama')
+    const ok = await askConfirm({
+      tone: 'danger',
+      title: `Hapus ${count} pemilih terpilih?`,
+      message: 'Pemilih terpilih akan hilang dari daftar dan tidak bisa memilih dengan token undangannya.',
+      details: [{ label: 'Pemilih', value: names.length > 4 ? `${names.slice(0, 4).join(', ')}, dan ${names.length - 4} lainnya` : names.join(', ') }],
+      note: 'Penghapusan berlaku setelah Simpan semua. Sebelum itu, muat ulang halaman untuk membatalkan.',
+      confirmLabel: `Ya, hapus ${count} pemilih`,
+    })
+    if (!ok) return
     setData((current) => ({
       ...current,
       voters: current.voters.filter((_, index) => !selectedVoters.has(index)),
     }))
     setSelectedVoters(new Set())
     setNotice(`${count} pemilih dihapus dari daftar. Tekan Simpan semua untuk menerapkan.`)
-    window.setTimeout(() => setNotice(''), 4200)
   }
 
-  function clearAllVoters() {
+  async function clearAllVoters() {
     if (!data.voters.length) return
-    if (!window.confirm(`Kosongkan seluruh daftar pemilih (${data.voters.length} pemilih)? Perubahan diterapkan setelah menekan Simpan semua.`)) return
+    const ok = await askConfirm({
+      tone: 'danger',
+      title: `Kosongkan seluruh daftar pemilih?`,
+      message: `Semua ${data.voters.length} pemilih beserta token undangannya akan dihapus dari daftar.`,
+      note: 'Penghapusan berlaku setelah Simpan semua. Sebelum itu, muat ulang halaman untuk membatalkan.',
+      confirmLabel: 'Ya, kosongkan daftar',
+      requireText: 'HAPUS',
+    })
+    if (!ok) return
     setData((current) => ({ ...current, voters: [] }))
     setSelectedVoters(new Set())
     setNotice('Daftar pemilih dikosongkan. Tekan Simpan semua untuk menerapkan.')
-    window.setTimeout(() => setNotice(''), 4200)
   }
 
   async function importVoters(file?: File) {
@@ -759,7 +852,8 @@ export default function AdminPage() {
           </div>
         </header>
 
-        {notice && <div className="admin-notice" role="status">{notice}</div>}
+        <AdminToast message={notice} onClose={() => setNotice('')} />
+        <ConfirmDialog request={confirmRequest} onClose={closeConfirm} />
 
         {tab === 'event' && (
           <div className="admin-content-grid">
@@ -779,6 +873,9 @@ export default function AdminPage() {
                   </div>
                   <p className="admin-helper">Tampil di bagian atas halaman pemilih, misalnya foto bersama ketiga paslon. Foto tegak (poster) maupun mendatar bisa dipakai dan otomatis dikecilkan. Tanpa foto, header tampil seperti biasa.</p>
                 </div>
+                <label>NAMA KONTAK PANITIA<input value={data.settings.contactName ?? ''} maxLength={80} placeholder="mis. Bu Rina (Panitia)" onChange={(event) => updateSettings('contactName', event.target.value)} /></label>
+                <label>WHATSAPP PANITIA<input value={data.settings.contactWhatsapp ?? ''} inputMode="tel" placeholder="mis. 0812-3456-7890" onChange={(event) => updateSettings('contactWhatsapp', event.target.value)} /></label>
+                <p className="admin-helper">Opsional. Tampil di halaman <strong>Tentang</strong> agar siswa tahu siapa yang bisa dihubungi, misalnya bila token undangan hilang. Kosongkan bila belum ingin ditampilkan. Butuh <strong>supabase/kontak-panitia.sql</strong> sekali di Supabase SQL Editor.</p>
                 <label className="span-2">STATUS<select value={data.settings.status} onChange={(event) => updateSettings('status', event.target.value)}><option value="draft">Draft</option><option value="scheduled">Terjadwal (otomatis)</option><option value="active">Berlangsung</option><option value="closed">Ditutup</option></select></label>
                 <p className={`admin-helper admin-helper-state ${currentStatus === 'active' ? 'is-live' : ''}`}><strong>Keadaan sekarang:</strong> {statusState}</p>
                 <p className="admin-helper"><strong>Draft</strong> tidak pernah dibuka. <strong>Terjadwal</strong> membuka surat suara otomatis pada jam Mulai dan menutupnya pada jam Selesai. <strong>Berlangsung</strong> dan <strong>Ditutup</strong> membuka dan menutup secara manual, dan selalu menang atas jadwal. Setelah pemilihan ditutup, hasil final terbuka untuk siapa saja dan tombol <strong>Berita Acara PDF</strong> aktif di kanan atas. Perubahan status berlaku setelah <strong>Simpan semua</strong>.</p>

@@ -94,7 +94,10 @@ alter table public.settings
   add column if not exists report_secretary_nip text not null default '',
   add column if not exists report_principal text not null default '',
   add column if not exists report_principal_nip text not null default '',
-  add column if not exists report_include_classes boolean not null default false;
+  add column if not exists report_include_classes boolean not null default false,
+  -- Kontak panitia di halaman Tentang (lihat supabase/kontak-panitia.sql).
+  add column if not exists contact_name text,
+  add column if not exists contact_whatsapp text;
 
 -- 5) Token undangan pemilihan (6 karakter). Ditambahkan terpisah agar aman
 --    dijalankan pada database yang sudah ada. Detail backfill token lama ada

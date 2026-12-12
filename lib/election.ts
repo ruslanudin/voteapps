@@ -90,6 +90,28 @@ export type ElectionSettings = {
   theme: 'violet' | 'emerald' | 'sunset' | 'ocean' | 'midnight'
   // Foto header event di halaman pemilih (supabase/foto-header-paslon.sql).
   headerPhoto?: string
+  // Kontak panitia di halaman Tentang (supabase/kontak-panitia.sql). Opsional.
+  contactName?: string
+  contactWhatsapp?: string
+}
+
+// Nomor WhatsApp disimpan sebagai angka saja berawalan kode negara (62...).
+// "0812-3456-7890", "+62 812 3456 7890" dan "812..." semuanya jadi "6281234567890".
+// Mengembalikan '' bila kosong, atau null bila bukan nomor yang masuk akal.
+export function normalizeWhatsapp(value: string | null | undefined): string | null {
+  const digits = String(value ?? '').replace(/[^0-9]/g, '')
+  if (!digits) return ''
+  let number = digits
+  if (number.startsWith('0')) number = `62${number.slice(1)}`
+  else if (number.startsWith('8')) number = `62${number}`
+  return /^[1-9][0-9]{9,14}$/.test(number) ? number : null
+}
+
+// Tampilan nomor yang mudah dibaca: "6281234567890" -> "0812-3456-7890".
+export function formatWhatsapp(number: string): string {
+  if (!number.startsWith('62')) return `+${number}`
+  const local = `0${number.slice(2)}`
+  return local.replace(/^(\d{4})(\d{4})(\d+)$/, '$1-$2-$3')
 }
 
 export const electionStorageKey = 'suarakita-election'
