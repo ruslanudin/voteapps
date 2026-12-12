@@ -1,12 +1,13 @@
 'use client'
 
 import { FormEvent, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, CalendarDays, FileText, GraduationCap, LockKeyhole, LogOut, Mail, Palette, Printer, RefreshCw, RotateCcw, Save, School, Trash2, Upload, UserPlus, Users, Vote } from 'lucide-react'
+import { ArrowLeft, BarChart3, CalendarDays, FileText, GraduationCap, LockKeyhole, LogOut, Mail, Palette, Printer, RefreshCw, RotateCcw, Save, School, Trash2, Upload, UserPlus, Users, Vote } from 'lucide-react'
 import * as XLSX from 'xlsx'
 import { Candidate, ElectionData, ElectionSettings, ReportSettings, Voter, defaultCandidates, defaultElectionSettings, defaultReportSettings, defaultVoters, effectiveStatus, makeRandomToken, normalizeToken } from '@/lib/election'
 import { formatMoment, parseWibDateTime } from '@/lib/schedule'
 import { blobToDataUrl, compressImage, isInlinePhoto, PHOTO_SIZES, PhotoStorageMissingError, uploadPhoto, type PhotoKind } from '@/lib/image'
 import { importVotersFromWorkbook } from '@/lib/voter-import'
+import TurnoutPanel from './turnout-panel'
 
 type AdminVoter = Voter & { statusDirty?: boolean }
 
@@ -65,7 +66,7 @@ export default function AdminPage() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [loginError, setLoginError] = useState('')
-  const [tab, setTab] = useState<'event' | 'school' | 'voters' | 'candidates' | 'theme' | 'report' | 'undangan'>('event')
+  const [tab, setTab] = useState<'event' | 'turnout' | 'school' | 'voters' | 'candidates' | 'theme' | 'report' | 'undangan'>('event')
   const [data, setData] = useState<ElectionData>({
     settings: defaultElectionSettings,
     candidates: defaultCandidates,
@@ -735,6 +736,7 @@ export default function AdminPage() {
         <a className="admin-brand" href="/"><span className="brand-mark"><Vote size={18} /></span><span>suara<span>kita</span><small>ADMIN PANEL</small></span></a>
         <nav className="admin-nav" aria-label="Menu admin">
           <button className={tab === 'event' ? 'active' : ''} onClick={() => setTab('event')}><CalendarDays size={17} /> Event</button>
+          <button className={tab === 'turnout' ? 'active' : ''} onClick={() => setTab('turnout')}><BarChart3 size={17} /> Pantauan</button>
           <button className={tab === 'school' ? 'active' : ''} onClick={() => setTab('school')}><School size={17} /> Sekolah</button>
           <button className={tab === 'voters' ? 'active' : ''} onClick={() => setTab('voters')}><Users size={17} /> Pemilih</button>
           <button className={tab === 'candidates' ? 'active' : ''} onClick={() => setTab('candidates')}><GraduationCap size={17} /> Pasangan Calon</button>
@@ -747,7 +749,7 @@ export default function AdminPage() {
 
       <section className="admin-main">
         <header className="admin-header">
-          <div><span className="admin-kicker">DASHBOARD PEMILIHAN</span><h1>{tab === 'event' ? 'Pengaturan event' : tab === 'school' ? 'Data sekolah' : tab === 'voters' ? 'Daftar pemilih' : tab === 'candidates' ? 'Pasangan calon' : tab === 'theme' ? 'Tema warna aplikasi' : tab === 'report' ? 'Berita acara & PDF' : 'Surat undangan pemilihan'}</h1></div>
+          <div><span className="admin-kicker">DASHBOARD PEMILIHAN</span><h1>{tab === 'event' ? 'Pengaturan event' : tab === 'turnout' ? 'Pantauan pemilih' : tab === 'school' ? 'Data sekolah' : tab === 'voters' ? 'Daftar pemilih' : tab === 'candidates' ? 'Pasangan calon' : tab === 'theme' ? 'Tema warna aplikasi' : tab === 'report' ? 'Berita acara & PDF' : 'Surat undangan pemilihan'}</h1></div>
           <div className="admin-header-actions">
             {isClosedNow && (
               <button className="admin-report" onClick={openReport}><FileText size={15} /> Berita acara PDF</button>
@@ -788,6 +790,8 @@ export default function AdminPage() {
             <section className="admin-card admin-stat-card"><span>PEMILIH TERDAFTAR</span><strong>{data.voters.length}</strong><div><b>{votedCount}</b> sudah memilih</div></section>
           </div>
         )}
+
+        {tab === 'turnout' && <TurnoutPanel onUnauthorized={logout} />}
 
         {tab === 'school' && (
           <section className="admin-card">

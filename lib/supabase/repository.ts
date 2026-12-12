@@ -226,6 +226,37 @@ export async function getFullElection(): Promise<ElectionData> {
   }
 }
 
+// Pantauan kehadiran untuk admin: hanya sudah/belum memilih per kelas.
+// Pilihan pemilih tidak pernah dibaca di sini, dan tidak ada waktu memilih.
+export type TurnoutClass = { className: string; total: number; voted: number; notVoted: string[] }
+export type TurnoutData = { total: number; voted: number; classes: TurnoutClass[] }
+
+export async function getTurnout(): Promise<TurnoutData> {
+  const db = getSupabaseAdmin()
+  const rows = await selectAllRows<Pick<VoterRow, 'id' | 'name' | 'class_name' | 'has_voted'>>('daftar pemilih', (from, to) =>
+    db.from('voters').select('id, name, class_name, has_voted').order('id', { ascending: true }).range(from, to),
+  )
+  const byClass = new Map<string, TurnoutClass>()
+  for (const row of rows) {
+    const className = (row.class_name ?? '').trim() || 'Tanpa kelas'
+    const entry = byClass.get(className) ?? { className, total: 0, voted: 0, notVoted: [] }
+    entry.total += 1
+    if (row.has_voted) entry.voted += 1
+    else entry.notVoted.push((row.name ?? '').trim() || `NISN ${row.id}`)
+    byClass.set(className, entry)
+  }
+  const collator = new Intl.Collator('id', { numeric: true, sensitivity: 'base' })
+  const classes = [...byClass.values()].sort((a, b) =>
+    a.className === 'Tanpa kelas' ? 1 : b.className === 'Tanpa kelas' ? -1 : collator.compare(a.className, b.className),
+  )
+  for (const entry of classes) entry.notVoted.sort(collator.compare)
+  return {
+    total: rows.length,
+    voted: classes.reduce((sum, entry) => sum + entry.voted, 0),
+    classes,
+  }
+}
+
 // Kesalahan validasi ditampilkan sebagai 400 dengan pesan yang bisa dibaca admin.
 export class ElectionValidationError extends Error {
   constructor(message: string) {
