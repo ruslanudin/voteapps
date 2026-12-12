@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState } from 'react'
 import InstallPrompt from './install-prompt'
+import SiteFooter from './site-footer'
 import { ArrowRight, BadgeCheck, BarChart3, Check, ChevronRight, Clock3, Fingerprint, LockKeyhole, ShieldCheck, Users, Vote, X } from 'lucide-react'
 import {
   Candidate,
@@ -196,6 +197,44 @@ export default function VotingPage({ initialElection, serverNow }: { initialElec
   }
   const units = countdownTarget !== null ? countdownUnits(countdownTarget - now) : []
 
+  // Chip status di bar atas (HP): ringkas, mengikuti keadaan nyata pemilihan.
+  const pad2 = (value: number) => String(value).padStart(2, '0')
+  const wibClock = (timestamp: number) => {
+    const date = new Date(timestamp + 7 * 60 * 60 * 1000)
+    return `${pad2(date.getUTCHours())}.${pad2(date.getUTCMinutes())}`
+  }
+  const wibDay = (timestamp: number) => {
+    const date = new Date(timestamp + 7 * 60 * 60 * 1000)
+    return `${date.getUTCDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][date.getUTCMonth()]}`
+  }
+  let topStatus: { text: string; tone: 'live' | 'soon' | 'off'; label: string }
+  if (status === 'active') {
+    if (phase === 'during' && scheduleEnd !== null) {
+      const left = Math.max(0, Math.floor((scheduleEnd - now) / 60000))
+      topStatus = { text: `Sisa ${pad2(Math.floor(left / 60))}:${pad2(left % 60)}`, tone: 'live', label: `Pemilihan berlangsung, sisa ${Math.floor(left / 60)} jam ${left % 60} menit` }
+    } else {
+      topStatus = { text: 'Berlangsung', tone: 'live', label: 'Pemilihan sedang berlangsung' }
+    }
+  } else if (status === 'closed') {
+    topStatus = { text: 'Ditutup', tone: 'off', label: 'Pemilihan sudah ditutup' }
+  } else if (phase === 'before' && scheduleStart !== null) {
+    const sameDay = scheduleStart - now < 24 * 60 * 60 * 1000 && wibDay(scheduleStart) === wibDay(now)
+    const when = sameDay ? wibClock(scheduleStart) : wibDay(scheduleStart)
+    topStatus = { text: `Dibuka ${when}`, tone: 'soon', label: `Pemilihan dibuka ${sameDay ? `pukul ${when} WIB` : `tanggal ${when}`}` }
+  } else {
+    topStatus = { text: 'Belum dibuka', tone: 'soon', label: 'Pemilihan belum dibuka' }
+  }
+
+  // Bar atas di HP mengecil dan agak transparan setelah halaman digulir.
+  // Ambang naik dan turun dibedakan agar bar tidak berkedip di batasnya.
+  const [scrolled, setScrolled] = useState(false)
+  useEffect(() => {
+    const onScroll = () => setScrolled((current) => (current ? window.scrollY > 8 : window.scrollY > 48))
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+
   async function verifyStudent(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const response = await fetch('/api/verify', {
@@ -262,6 +301,7 @@ export default function VotingPage({ initialElection, serverNow }: { initialElec
     }
   }
 
+  const navLinks = <><a className="active" href="#pemilihan">Pemilihan</a><a href="/hasil">Hasil</a><a href="#tentang">Tentang</a><a href="/admin">Admin</a></>
   const brand = <a className="brand" href="#home" aria-label="Suara Kita beranda"><span className="brand-mark"><Vote size={19} /></span><span>suara<span className="brand-light">kita</span><small>PEMILIHAN OSIS</small></span></a>
 
   // Data belum ada: tampilkan keadaan memuat (atau pesan gangguan), bukan data contoh.
@@ -280,11 +320,14 @@ export default function VotingPage({ initialElection, serverNow }: { initialElec
 
   return (
     <main className="election-shell">
-      <header className="topbar">
+      <header className={`topbar topbar-sticky ${scrolled ? 'is-scrolled' : ''}`}>
         {brand}
-        <nav className="top-nav" aria-label="Navigasi utama"><a className="active" href="#pemilihan">Pemilihan</a><a href="/hasil">Hasil</a><a href="#tentang">Tentang</a><a href="/admin">Admin</a></nav>
+        <span className={`top-status is-${topStatus.tone}`} title={topStatus.label}><span className="top-status-dot" aria-hidden="true" />{topStatus.text}</span>
+        <nav className="top-nav top-nav-desktop" aria-label="Navigasi utama">{navLinks}</nav>
         <div className="school-chip"><span className="school-dot" />{election.settings.schoolName.toUpperCase()} <ChevronRight size={14} /></div>
       </header>
+      {/* Di HP navigasi berada di bawah bar atas dan ikut tergulir, jadi bar yang menempel tetap tipis. */}
+      <nav className="top-nav top-nav-mobile" aria-label="Navigasi utama">{navLinks}</nav>
 
       {serverReachable === false && <div className="prototype-note" role="status"><span className="note-dot" /><span><strong>Koneksi ke server pemilihan terputus.</strong> Data di bawah mungkin belum yang terbaru. Muat ulang halaman, atau hubungi panitia bila masih gagal.</span></div>}
 
@@ -322,7 +365,7 @@ export default function VotingPage({ initialElection, serverNow }: { initialElec
       </section>
 
       <section className="closing-banner" id="keamanan"><div className="closing-symbol"><LockKeyhole size={19} /></div><div><h3>Hasil akhir diumumkan setelah pemilihan ditutup.</h3><p>Selama pemilihan berlangsung, realcount hanya untuk pemilih yang sudah memilih. Setelah ditutup, hasil final terbuka untuk siapa saja.</p></div><a className="results-hidden" href="/hasil"><BarChart3 size={13} /> LIHAT REALCOUNT</a></section>
-      <footer className="footer" id="tentang"><a className="brand footer-brand" href="#home"><span className="brand-mark"><Vote size={17} /></span><span>suara<span className="brand-light">kita</span></span></a><span>Demokrasi dimulai dari suara kita.</span><span className="footer-meta"><span>© 2026 alsyamsDev Production</span><span className="footer-credit">Digunakan untuk Pemilihan OSIS {election.settings.schoolName}</span></span></footer>
+      <SiteFooter onHome />
 
       <InstallPrompt hidden={verified && !cast} />
       {selected && !cast && <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelected(null) }}><section className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><button className="dialog-close" aria-label="Tutup" onClick={() => setSelected(null)}><X size={18} /></button><div className="dialog-icon"><Vote size={22} /></div><span className="eyebrow muted">KONFIRMASI PILIHAN</span><h2 id="dialog-title">Yakin memilih paslon {selected.number}?</h2><p>{selected.president} & {selected.vice}</p><div className="dialog-warning"><LockKeyhole size={16} /> Setelah dikirim, pilihan tidak dapat diubah.</div><div className="dialog-actions"><button className="cancel-button" onClick={() => setSelected(null)}>Kembali</button><button className="submit-vote" onClick={submitVote}>Ya, kirim suara <ArrowRight size={16} /></button></div></section></div>}

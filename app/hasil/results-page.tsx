@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, ChevronRight, Gauge, LockKeyhole, Vote } from 'lucide-react'
 import { Candidate, ElectionSettings, TallySummary, defaultElectionSettings, effectiveStatus } from '@/lib/election'
 import { applyTheme } from '@/lib/theme'
+import SiteFooter from '../site-footer'
 
 const MONTHS_ID = [
   'Januari',
@@ -370,7 +371,7 @@ export default function ResultsPage({ initialSettings, serverNow }: { initialSet
         </>
       )}
 
-      <footer className="footer"><a className="brand footer-brand" href="/"><span className="brand-mark"><Vote size={17} /></span><span>suara<span className="brand-light">kita</span></span></a><span>Demokrasi dimulai dari suara kita.</span><span className="footer-meta"><span>© 2026 alsyamsDev Production</span><span className="footer-credit">Digunakan untuk Pemilihan OSIS {settings.schoolName}</span></span></footer>
+      <SiteFooter />
     </main>
   )
 }
