@@ -670,8 +670,9 @@ export default function AdminPage() {
               <h2>Informasi pemilihan</h2>
               <div className="admin-form-grid">
                 <label className="span-2">JUDUL EVENT<input value={data.settings.eventTitle} onChange={(event) => updateSettings('eventTitle', event.target.value)} /></label>
-                <label>MULAI<input type="datetime-local" value={data.settings.startDate} onChange={(event) => updateSettings('startDate', event.target.value)} /></label>
-                <label>SELESAI<input type="datetime-local" value={data.settings.endDate} onChange={(event) => updateSettings('endDate', event.target.value)} /></label>
+                <label>MULAI (WIB)<input type="datetime-local" value={data.settings.startDate} onChange={(event) => updateSettings('startDate', event.target.value)} /></label>
+                <label>SELESAI (WIB)<input type="datetime-local" value={data.settings.endDate} onChange={(event) => updateSettings('endDate', event.target.value)} /></label>
+                <p className="admin-helper">Jam Mulai dan Selesai dibaca sebagai <strong>WIB</strong> dan dipakai hitung mundur di halaman pemilih. Surat suara tetap dibuka dan ditutup lewat <strong>Status</strong> di bawah ini.</p>
                 <label className="span-2">STATUS<select value={data.settings.status} onChange={(event) => updateSettings('status', event.target.value)}><option value="draft">Draft</option><option value="active">Berlangsung</option><option value="closed">Ditutup</option></select></label>
                 <p className="admin-helper">Surat suara hanya terbuka saat status <strong>Berlangsung</strong>. Saat status diubah menjadi <strong>Ditutup</strong> dan disimpan, pemilihan berhenti untuk semua pemilih (termasuk yang terdaftar dan belum memilih), hasil final terbuka untuk siapa saja, serta tombol <strong>Berita Acara PDF</strong> aktif di kanan atas. Atur logo sekolah pada tab <strong>Sekolah</strong>, serta nomor dan penanda tangan dokumen pada tab <strong>Berita Acara</strong>.</p>
                 {data.settings.status === 'closed' && pendingCount > 0 && (

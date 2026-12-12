@@ -16,7 +16,7 @@ export default async function Page() {
   return (
     <>
       {initialElection ? <style dangerouslySetInnerHTML={{ __html: themeCss(initialElection.settings.theme) }} /> : null}
-      <VotingPage initialElection={initialElection} />
+      <VotingPage initialElection={initialElection} serverNow={Date.now()} />
     </>
   )
 }

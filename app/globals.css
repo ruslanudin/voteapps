@@ -676,3 +676,173 @@ button:focus-visible, a:focus-visible { outline-color: #aa97ff; }
   .candidate-vision p, .candidate-card .programs p, .point-list { font-size: 15.5px; }
   .point-list { padding-left: 22px; }
 }
+
+/* ===== Skala tipografi satu untuk seluruh situs =====
+   Teks isi 16px, teks kecil minimal 14px, label huruf besar 12-13px dengan kontras cukup,
+   kolom isian 16px (agar iPhone tidak memperbesar halaman), judul dengan ketebalan yang sama. */
+body { font-size: 16px; line-height: 1.55; }
+
+/* Bilah atas & catatan */
+.brand small { font-size: 11px; letter-spacing: 1.2px; color: #6f7a73; }
+.top-nav { font-size: 15px; color: #5d6862; }
+.school-chip { font-size: 13px; letter-spacing: .5px; color: #4d5952; }
+.prototype-note { font-size: 14px; line-height: 1.5; padding: 10px 14px; }
+
+/* Hero */
+.hero h1 { font-weight: 600; }
+.eyebrow { font-size: 12px; letter-spacing: 1.4px; color: #e6e0f2; }
+.hero-copy { max-width: 540px; }
+.hero-copy > p { max-width: 460px; font-size: 16px; line-height: 1.6; color: #ece8f5; }
+.hero-meta { flex-wrap: wrap; gap: 10px; margin-top: 20px; font-size: 14px; color: #f1eef8; }
+.hero-meta span { padding: 7px 12px; border: 1px solid #ffffff2e; border-radius: 999px; background: #ffffff12; font-weight: 600; }
+
+/* Kartu hitung mundur */
+.countdown-card { width: 300px; padding: 20px 20px 16px; }
+.countdown-label { font-size: 12px; letter-spacing: 1.1px; color: #f1eef8; }
+.countdown strong { font-size: 34px; font-weight: 600; }
+.countdown small { font-size: 12px; letter-spacing: 1.1px; color: #ddd6ec; }
+.countdown-foot { flex-wrap: wrap; gap: 8px; font-size: 14px; color: #f1eef8; white-space: normal; }
+.status-pill { padding: 5px 9px; font-size: 12px; letter-spacing: .6px; }
+.status-pill span { width: 7px; height: 7px; }
+.countdown-note { font-size: 15px; line-height: 1.6; }
+
+/* Judul bagian */
+.content-grid { grid-template-columns: minmax(0, 1fr) 340px; gap: 26px; }
+.eyebrow.muted { color: #5f6a64; font-size: 12px; letter-spacing: 1.4px; }
+.section-heading h2 { font-size: 30px; font-weight: 600; letter-spacing: -.6px; }
+.candidate-count { padding: 7px 11px; color: #4d4863; font-size: 12px; letter-spacing: 1px; }
+.portrait-role { font-size: 11px; color: #5d6862; }
+.candidate-card .portrait-role { font-size: 11px; }
+.portrait-caption, .candidate-card .portrait-caption { font-size: 12px; color: #5d6862; letter-spacing: 1px; line-height: 1.4; }
+
+/* Panel "Hak pilihmu" */
+.voting-panel { padding: 22px; }
+.panel-icon { width: 40px; height: 40px; }
+.panel-heading h2 { font-size: 18px; font-weight: 600; }
+.panel-heading p { font-size: 14px; color: #6a756e; }
+.form-intro { font-size: 15px; line-height: 1.6; color: #3f4b44; }
+.verify-form > label { margin-bottom: 8px; color: #4d5952; font-size: 12px; letter-spacing: 1px; }
+.id-toggle { gap: 4px; padding: 4px; border-radius: 8px; }
+.id-toggle button { min-height: 40px; font-size: 14px; color: #4d5952; border-radius: 6px; }
+.verify-form input { height: 48px; padding: 0 14px; font-size: 16px; border-radius: 8px; }
+.privacy-hint { gap: 8px; font-size: 14px; line-height: 1.55; color: #56625b; }
+.verify-button, .submit-vote { min-height: 48px; font-size: 16px; border-radius: 8px; }
+.panel-footer { gap: 8px; font-size: 14px; line-height: 1.55; color: #56625b; }
+.vote-closed h3 { font-size: 20px; font-weight: 600; }
+.vote-closed p { font-size: 15px; line-height: 1.6; color: #56625b; }
+.vote-closed-link { font-size: 15px; }
+.verified-banner { font-size: 14px; }
+.role-label, .vision-label, .summary-label { color: #5f6a64; font-size: 12px; letter-spacing: 1px; }
+.student-summary strong { font-size: 17px; }
+.student-summary small { font-size: 14px; color: #5f6a64; }
+.selection-empty { padding: 14px; font-size: 14px; color: #6a756e; }
+.selection-value { gap: 10px; font-size: 16px; }
+.selection-value small { font-size: 14px; color: #5f6a64; }
+.selection-number { width: 34px; height: 34px; font-size: 16px; }
+.change-student { font-size: 14px; color: #56625b; }
+.success-state h3 { font-size: 22px; font-weight: 600; }
+.success-state > p { font-size: 15px; line-height: 1.6; color: #56625b; }
+.receipt { padding: 12px 14px; font-size: 14px; }
+.receipt strong { font-size: 14px; }
+.success-results { padding: 11px 16px; font-size: 15px; }
+.form-message { font-size: 14px; }
+
+/* Penutup, catatan, dialog */
+.closing-banner h3 { font-size: 18px; font-weight: 600; }
+.closing-banner p { font-size: 15px; color: #56625b; }
+.results-hidden { padding: 8px 12px; font-size: 12px; letter-spacing: .6px; }
+.footer { font-size: 14px; color: #5f6a64; }
+.footer-brand { font-size: 16px; }
+.confirm-dialog h2 { font-size: 26px; font-weight: 600; }
+.confirm-dialog > p { font-size: 16px; color: #3f4b44; }
+.dialog-warning { font-size: 14px; line-height: 1.5; }
+.cancel-button { min-height: 48px; padding: 0 18px; font-size: 16px; border-radius: 8px; }
+
+/* Halaman hasil & realcount */
+.results-status-card { width: 300px; }
+.results-status-value { font-size: 24px; font-weight: 600; }
+.summary-stat > span { color: #5f5878; font-size: 12px; letter-spacing: 1px; }
+.summary-stat small { font-size: 14px; color: #6e6785; }
+.result-rank { font-size: 16px; }
+.result-names strong { font-size: 16px; }
+.result-names small { font-size: 14px; color: #6e6785; }
+.result-votes small { font-size: 13px; color: #6e6785; }
+.results-empty { font-size: 15px; }
+.results-note { font-size: 14px; line-height: 1.6; color: #5a536e; }
+.rk-title span { font-size: 13px; letter-spacing: 1.4px; }
+.rk-meta { font-size: 14px; color: #ffffffcc; }
+.rk-badge { font-size: 12px; }
+.rk-empty-note, .rk-empty { font-size: 15px; color: #ffffffd6; }
+.rk-value span { font-size: 13px; color: #ffffffcc; }
+.rk-label-num { font-size: 16px; }
+.rk-label-name { font-size: 14px; }
+.rk-label-name small { font-size: 12px; color: #ffffffc2; }
+.rk-foot { font-size: 14px; color: #ffffffd0; }
+.rk-figure figcaption { font-size: 11px; color: #ffffffc2; }
+.rk-lock-eyebrow { font-size: 12px; }
+.rk-lock p { font-size: 16px; line-height: 1.6; color: #ffffffd6; }
+.rk-lock-form input { height: 48px; font-size: 16px; }
+.rk-lock-form button { min-height: 48px; font-size: 15px; }
+.rk-lock-note { font-size: 14px; }
+.rk-lock-back { font-size: 14px; }
+
+/* Admin: label dan isian mengikuti skala yang sama */
+.admin-kicker { font-size: 12px; }
+.admin-login-card label, .admin-form-grid label { font-size: 12px; color: #5e5670; letter-spacing: .9px; }
+.admin-login-card input, .admin-form-grid input, .admin-form-grid textarea, .admin-form-grid select { font-size: 16px; }
+.admin-primary { font-size: 15px; }
+.admin-error, .demo-credentials, .admin-back { font-size: 14px; }
+.admin-brand small { font-size: 11px; }
+.admin-nav button { font-size: 15px; }
+.admin-logout { font-size: 14px; }
+.admin-notice { font-size: 14px; }
+.admin-card h2 { font-size: 18px; font-weight: 700; }
+.admin-stat-card { font-size: 14px; }
+.admin-card-heading p, .theme-description, .admin-helper { font-size: 14px; color: #6e6785; }
+.admin-secondary, .admin-reset, .admin-report { font-size: 14px; }
+.admin-table-head { font-size: 12px; color: #6e6785; }
+.admin-table-row input { font-size: 14px; }
+.admin-status-toggle { font-size: 13px; }
+.admin-table-toolbar, .admin-table-toolbar strong { font-size: 14px; }
+.candidate-admin-number { font-size: 12px; }
+.candidate-photo-upload span { font-size: 12px; }
+.theme-option strong { font-size: 14px; }
+.theme-option small { font-size: 12px; color: #6e6785; }
+.report-hint, .report-toggle { font-size: 14px; }
+.report-field-label, .inv-control { font-size: 12px; }
+.inv-control select { font-size: 14px; }
+
+@media (max-width: 760px) {
+  .content-grid { grid-template-columns: minmax(0, 1fr) 300px; }
+  .countdown-card { width: 270px; }
+}
+@media (max-width: 600px) {
+  .top-nav { font-size: 14px; }
+  .prototype-note { font-size: 14px; }
+  .hero h1 { font-size: 36px; }
+  .hero-copy > p { font-size: 16px; }
+  .hero-meta { font-size: 14px; }
+  .countdown-card, .results-status-card { width: 100%; }
+  .countdown-foot { font-size: 14px; }
+  .content-grid { grid-template-columns: 1fr; }
+  .section-heading { gap: 12px; flex-wrap: wrap; }
+  .section-heading h2 { font-size: 26px; }
+  .portrait-caption, .candidate-card .portrait-caption { font-size: 12px; }
+  .voting-panel { padding: 18px; }
+  .closing-banner h3 { font-size: 17px; }
+  .results-hidden { margin-left: 0; white-space: normal; }
+  .footer { font-size: 14px; }
+  .confirm-dialog h2 { font-size: 23px; }
+}
+@media (max-width: 560px) {
+  .rk-title span { font-size: 12px; }
+  .rk-value strong { font-size: 18px; }
+  .rk-col.is-leader .rk-value strong { font-size: 22px; }
+  .rk-value span { font-size: 12px; }
+  .rk-label-name { font-size: 13px; }
+  .rk-label-name small { font-size: 12px; }
+  .rk-figure figcaption { font-size: 11px; }
+  .rk-lock p { font-size: 16px; }
+  .rk-foot { font-size: 14px; }
+  .admin-reset { font-size: 0; }
+}
