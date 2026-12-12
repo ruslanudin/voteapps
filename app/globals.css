@@ -921,13 +921,6 @@ body { font-size: 16px; line-height: 1.55; }
   .hero-photo img { border-radius: 0; }
 }
 
-/* ===== Kredit pengembang di footer ===== */
-.footer-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
-.footer-credit { font-size: 12px; letter-spacing: .2px; opacity: .8; }
-@media (max-width: 600px) {
-  .footer-credit { font-size: 11px; }
-}
-
 /* ===== Tombol "Pasang aplikasi" (hanya HP) ===== */
 .install-spacer { height: 96px; }
 .install-bar {
@@ -993,15 +986,48 @@ body { font-size: 16px; line-height: 1.55; }
   .top-status.is-live .top-status-dot { animation: none; }
 }
 
-/* ===== Footer & banner hasil di HP: disusun rapi ke bawah ===== */
+/* ===== Banner hasil di HP: disusun rapi ke bawah ===== */
 @media (max-width: 600px) {
-  .footer { flex-direction: column; flex-wrap: nowrap; justify-content: center; align-items: center; gap: 8px; min-height: 0; margin-top: 8px; padding: 26px 0 calc(26px + env(safe-area-inset-bottom)); text-align: center; font-size: 13px; }
-  .footer > span:nth-child(2) { order: 0; flex: none; color: #6f6888; }
-  .footer-meta { align-items: center; gap: 3px; width: 100%; margin-top: 10px; padding-top: 14px; border-top: 1px solid #e8e5f0; text-align: center; }
-  .footer-meta > span:first-child { color: #4f4766; font-size: 13px; font-weight: 600; }
-  .footer-credit { font-size: 12px; line-height: 1.5; }
   .closing-banner { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: start; gap: 12px; padding: 16px; }
   .closing-banner > div:nth-child(2) { flex: none; }
   .closing-banner p { font-size: 14px; line-height: 1.55; }
   .closing-banner .results-hidden { grid-column: 1 / -1; justify-content: center; margin: 4px 0 0; padding: 11px 12px; font-size: 13px; }
 }
+
+/* ===== Footer kartu: senada dengan header, warna mengikuti tema ===== */
+.site-footer {
+  position: relative; overflow: hidden; margin: 34px 0 22px; padding: 30px 32px 20px; border-radius: 16px; color: #fff;
+  background:
+    radial-gradient(120% 150% at 100% 0%, color-mix(in srgb, var(--app-primary, #7054e8) 30%, transparent) 0%, transparent 58%),
+    var(--app-background, #241d3c);
+  box-shadow: 0 18px 40px -22px #1c102e80;
+}
+.site-footer-top { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+.site-footer-intro { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.site-footer-brand { color: #fff; font-size: 19px; }
+.site-footer-brand .brand-mark { width: 36px; height: 36px; border-radius: 11px; box-shadow: 0 6px 16px #00000033; }
+.site-footer-brand .brand-light { color: var(--app-accent, #ffd166); }
+.site-footer-tagline { margin: 0; color: #ffffffc2; font-size: 15px; line-height: 1.5; }
+.site-footer-links { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.site-footer-links a {
+  display: inline-flex; align-items: center; min-height: 38px; padding: 0 14px; border-radius: 999px;
+  color: #ffffffe0; font-size: 14px; font-weight: 600; text-decoration: none;
+  border: 1px solid #ffffff24; background: #ffffff0d; transition: background-color .18s ease, border-color .18s ease, color .18s ease;
+}
+.site-footer-links a:hover, .site-footer-links a:focus-visible { color: #fff; border-color: #ffffff52; background: #ffffff1f; }
+.site-footer-bottom {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin-top: 24px; padding-top: 16px; border-top: 1px solid #ffffff1f; color: #ffffffa8; font-size: 13px;
+}
+.site-footer-copy { font-weight: 600; letter-spacing: .1px; }
+.site-footer-badge { display: inline-flex; align-items: center; gap: 7px; }
+.site-footer-badge svg { color: var(--app-accent, #ffd166); flex: none; }
+@media (max-width: 600px) {
+  .site-footer { margin: 26px 0 calc(16px + env(safe-area-inset-bottom)); padding: 28px 20px 20px; text-align: center; }
+  .site-footer-top { flex-direction: column; gap: 20px; }
+  .site-footer-intro { align-items: center; }
+  .site-footer-links { justify-content: center; }
+  .site-footer-links a { min-height: 40px; padding: 0 15px; }
+  .site-footer-bottom { flex-direction: column-reverse; justify-content: center; gap: 8px; margin-top: 22px; }
+}
+@media (prefers-reduced-motion: reduce) { .site-footer-links a { transition: none; } }

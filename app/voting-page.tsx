@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState } from 'react'
 import InstallPrompt from './install-prompt'
+import SiteFooter from './site-footer'
 import { ArrowRight, BadgeCheck, BarChart3, Check, ChevronRight, Clock3, Fingerprint, LockKeyhole, ShieldCheck, Users, Vote, X } from 'lucide-react'
 import {
   Candidate,
@@ -364,7 +365,7 @@ export default function VotingPage({ initialElection, serverNow }: { initialElec
       </section>
 
       <section className="closing-banner" id="keamanan"><div className="closing-symbol"><LockKeyhole size={19} /></div><div><h3>Hasil akhir diumumkan setelah pemilihan ditutup.</h3><p>Selama pemilihan berlangsung, realcount hanya untuk pemilih yang sudah memilih. Setelah ditutup, hasil final terbuka untuk siapa saja.</p></div><a className="results-hidden" href="/hasil"><BarChart3 size={13} /> LIHAT REALCOUNT</a></section>
-      <footer className="footer" id="tentang"><a className="brand footer-brand" href="#home"><span className="brand-mark"><Vote size={17} /></span><span>suara<span className="brand-light">kita</span></span></a><span>Demokrasi dimulai dari suara kita.</span><span className="footer-meta"><span>© 2026 alsyamsDev Production</span></span></footer>
+      <SiteFooter onHome />
 
       <InstallPrompt hidden={verified && !cast} />
       {selected && !cast && <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelected(null) }}><section className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><button className="dialog-close" aria-label="Tutup" onClick={() => setSelected(null)}><X size={18} /></button><div className="dialog-icon"><Vote size={22} /></div><span className="eyebrow muted">KONFIRMASI PILIHAN</span><h2 id="dialog-title">Yakin memilih paslon {selected.number}?</h2><p>{selected.president} & {selected.vice}</p><div className="dialog-warning"><LockKeyhole size={16} /> Setelah dikirim, pilihan tidak dapat diubah.</div><div className="dialog-actions"><button className="cancel-button" onClick={() => setSelected(null)}>Kembali</button><button className="submit-vote" onClick={submitVote}>Ya, kirim suara <ArrowRight size={16} /></button></div></section></div>}
