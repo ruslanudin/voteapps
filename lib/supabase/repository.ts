@@ -113,6 +113,32 @@ function mapVoter(row: VoterRow): Voter {
   }
 }
 
+// Supabase (PostgREST) membatasi jumlah baris per permintaan, umumnya 1.000.
+// Semua pembacaan yang bisa melebihi batas itu diambil halaman demi halaman
+// sampai habis, agar tidak ada pemilih atau suara yang terlewat.
+const PAGE_SIZE = 1000
+
+type PageResult<T> = { data: T[] | null; error: { message: string } | null }
+
+async function selectAllRows<T>(
+  label: string,
+  fetchPage: (from: number, to: number) => PromiseLike<PageResult<T>>,
+): Promise<T[]> {
+  const rows: T[] = []
+  let from = 0
+  for (;;) {
+    const { data, error } = await fetchPage(from, from + PAGE_SIZE - 1)
+    if (error) throw new Error(`Gagal memuat ${label}: ${error.message}`)
+    const page = data ?? []
+    if (!page.length) break
+    rows.push(...page)
+    // Maju sebanyak baris yang benar-benar diterima, sehingga tetap benar
+    // walaupun batas baris di Supabase diatur lebih kecil dari PAGE_SIZE.
+    from += page.length
+  }
+  return rows
+}
+
 // Data publik untuk halaman pemilihan (tanpa daftar pemilih & suara).
 export async function getPublicElection(): Promise<{
   settings: ElectionSettings
@@ -133,23 +159,24 @@ export async function getPublicElection(): Promise<{
 // Data lengkap untuk dashboard admin.
 export async function getFullElection(): Promise<ElectionData> {
   const db = getSupabaseAdmin()
-  const [settingsResult, candidatesResult, votersResult] = await Promise.all([
+  const [settingsResult, candidatesResult, voterRows] = await Promise.all([
     db.from('settings').select('*').eq('id', 1).maybeSingle<SettingsRow>(),
     db.from('candidates').select('*').order('position', { ascending: true }).returns<CandidateRow[]>(),
-    db.from('voters').select('*').order('id', { ascending: true }).returns<VoterRow[]>(),
+    selectAllRows<VoterRow>('daftar pemilih', (from, to) =>
+      db.from('voters').select('*').order('id', { ascending: true }).range(from, to).returns<VoterRow[]>(),
+    ),
   ])
 
   // Jangan diam-diam mengembalikan daftar kosong: dashboard admin akan
   // menampilkan data "hilang" lalu menimpa database dengan daftar kosong.
   if (settingsResult.error) throw new Error(`Gagal memuat pengaturan: ${settingsResult.error.message}`)
   if (candidatesResult.error) throw new Error(`Gagal memuat pasangan calon: ${candidatesResult.error.message}`)
-  if (votersResult.error) throw new Error(`Gagal memuat daftar pemilih: ${votersResult.error.message}`)
 
   const settings = settingsResult.data
   return {
     settings: mapSettings(settings),
     candidates: (candidatesResult.data ?? []).map(mapCandidate),
-    voters: (votersResult.data ?? []).map(mapVoter),
+    voters: voterRows.map(mapVoter),
     report: mapReportSettings(settings),
   }
 }
@@ -326,17 +353,15 @@ export async function saveFullElection(data: ElectionData): Promise<void> {
     throw new Error(`Gagal menyimpan daftar pemilih: ${voterUpsertError.message}`)
   }
 
-  const { data: existingVoterRows, error: voterReadError } = await db
-    .from('voters')
-    .select('id')
-    .returns<{ id: string }[]>()
-  if (voterReadError) throw new Error(`Gagal membaca daftar pemilih: ${voterReadError.message}`)
+  const existingVoterRows = await selectAllRows<{ id: string }>('daftar pemilih', (from, to) =>
+    db.from('voters').select('id').order('id', { ascending: true }).range(from, to).returns<{ id: string }[]>(),
+  )
 
   const keptIds = new Set(voters.map((voter) => voter.id))
   await deleteMissingRows(
     'voters',
     'id',
-    (existingVoterRows ?? []).map((row) => row.id).filter((id) => !keptIds.has(id)),
+    existingVoterRows.map((row) => row.id).filter((id) => !keptIds.has(id)),
   )
 
   // Status "sudah memilih" hanya ditulis untuk pemilih yang statusnya
@@ -509,34 +534,51 @@ export async function getResults(
 }> {
   const db = getSupabaseAdmin()
   const classBreakdownQuery = options.includeClassBreakdown
-    ? db.from('voters').select('class_name, has_voted').returns<{ class_name: string; has_voted: boolean }[]>()
-    : Promise.resolve({ data: [] as { class_name: string; has_voted: boolean }[] })
+    ? selectAllRows<{ class_name: string; has_voted: boolean }>('rincian per kelas', (from, to) =>
+        db
+          .from('voters')
+          .select('class_name, has_voted')
+          .order('id', { ascending: true })
+          .range(from, to)
+          .returns<{ class_name: string; has_voted: boolean }[]>(),
+      )
+    : Promise.resolve([] as { class_name: string; has_voted: boolean }[])
 
   const [
     { data: settings },
     { data: candidates },
     { count: voterCount },
     { count: votedCount },
-    { data: votes },
-    { data: voters },
+    totalVotesResult,
+    voters,
   ] = await Promise.all([
     db.from('settings').select('*').eq('id', 1).maybeSingle<SettingsRow>(),
     db.from('candidates').select('*').order('position', { ascending: true }).returns<CandidateRow[]>(),
     db.from('voters').select('id', { count: 'exact', head: true }),
     db.from('voters').select('id', { count: 'exact', head: true }).eq('has_voted', true),
-    db.from('votes').select('candidate_number').returns<{ candidate_number: string }[]>(),
+    db.from('votes').select('id', { count: 'exact', head: true }),
     classBreakdownQuery,
   ])
 
-  const counts = new Map<string, number>()
-  let totalVotes = 0
-  for (const row of votes ?? []) {
-    counts.set(row.candidate_number, (counts.get(row.candidate_number) ?? 0) + 1)
-    totalVotes += 1
-  }
+  // Suara dihitung di database (count) per paslon, bukan dengan mengunduh
+  // baris surat suara, sehingga hasil tetap utuh berapa pun jumlah suaranya.
+  if (totalVotesResult.error) throw new Error(`Gagal menghitung suara: ${totalVotesResult.error.message}`)
+  const totalVotes = totalVotesResult.count ?? 0
 
-  const rows = (candidates ?? []).map((candidate) => {
-    const votesForCandidate = counts.get(candidate.number) ?? 0
+  const candidateRows = candidates ?? []
+  const voteCounts = await Promise.all(
+    candidateRows.map(async (candidate) => {
+      const { count, error } = await db
+        .from('votes')
+        .select('id', { count: 'exact', head: true })
+        .eq('candidate_number', candidate.number)
+      if (error) throw new Error(`Gagal menghitung suara paslon ${candidate.number}: ${error.message}`)
+      return count ?? 0
+    }),
+  )
+
+  const rows = candidateRows.map((candidate, index) => {
+    const votesForCandidate = voteCounts[index]
     return {
       candidate: mapCandidate(candidate),
       votes: votesForCandidate,
@@ -547,7 +589,7 @@ export async function getResults(
   rows.sort((a, b) => b.votes - a.votes)
 
   const classCounts = new Map<string, { voterCount: number; votedCount: number }>()
-  for (const voter of voters ?? []) {
+  for (const voter of voters) {
     const className = voter.class_name?.trim() || 'Tanpa kelas'
     const entry = classCounts.get(className) ?? { voterCount: 0, votedCount: 0 }
     entry.voterCount += 1
