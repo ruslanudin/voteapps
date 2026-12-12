@@ -759,8 +759,8 @@ export default function AdminPage() {
                     <label className="span-2">SLOGAN<input value={candidate.slogan ?? ''} onChange={(event) => updateCandidate(index, 'slogan', event.target.value)} /></label>
                     <label className="span-2">PROFIL (opsional)<textarea value={candidate.profile} onChange={(event) => updateCandidate(index, 'profile', event.target.value)} /></label>
                     <label className="span-2">VISI<textarea value={candidate.vision} onChange={(event) => updateCandidate(index, 'vision', event.target.value)} /></label>
-                    <label className="span-2">MISI (satu baris per poin)<textarea value={candidate.mission ?? ''} onChange={(event) => updateCandidate(index, 'mission', event.target.value)} /></label>
-                    <label className="span-2">PROGRAM KERJA (satu baris per poin)<textarea value={candidate.program} onChange={(event) => updateCandidate(index, 'program', event.target.value)} /></label>
+                    <label className="span-2">MISI (satu poin per baris, diawali nomor: 1. …)<textarea value={candidate.mission ?? ''} onChange={(event) => updateCandidate(index, 'mission', event.target.value)} /></label>
+                    <label className="span-2">PROGRAM KERJA (nama program diawali nomor; penjelasan di baris berikutnya tanpa nomor)<textarea value={candidate.program} onChange={(event) => updateCandidate(index, 'program', event.target.value)} /></label>
                   </div>
                   <button className="admin-icon-button candidate-remove" aria-label="Hapus pasangan calon" onClick={() => removeCandidate(index)}><Trash2 size={15} /></button>
                 </div>
