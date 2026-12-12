@@ -696,7 +696,6 @@ export default function AdminPage() {
           <label>PASSWORD<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required /></label>
           {loginError && <p className="admin-error" role="alert">{loginError}</p>}
           <button className="admin-primary" type="submit">Masuk dashboard</button>
-          <div className="demo-credentials"><strong>Kredensial dari .env.local</strong><span>Username: ADMIN_USERNAME</span><span>Password: ADMIN_PASSWORD</span></div>
           <a className="admin-back" href="/"><ArrowLeft size={15} /> Kembali ke pemilihan</a>
         </form>
       </main>
