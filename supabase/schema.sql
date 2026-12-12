@@ -45,12 +45,17 @@ create table if not exists public.voters (
 );
 
 -- Surat suara anonim (tidak ada voter_id agar pilihan tidak bisa
--- dilacak kembali ke identitas pemilih).
+-- dilacak kembali ke identitas pemilih). created_at hanya menyimpan tanggal
+-- (tanpa jam) agar tidak bisa dicocokkan dengan voters.updated_at.
+-- Database lama: jalankan supabase/vote-anonymity.sql.
 create table if not exists public.votes (
   id uuid primary key default gen_random_uuid(),
   candidate_number text not null,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default date_trunc('day', now())
 );
+
+alter table public.votes
+  alter column created_at set default date_trunc('day', now());
 
 -- Keamanan: semua akses dilakukan dari server (service role), jadi
 -- anon key tidak boleh membaca/menulis langsung. RLS dikunci penuh.
@@ -137,8 +142,9 @@ begin
     raise exception 'already_voted';
   end if;
 
-  insert into public.votes (candidate_number)
-  values (p_candidate_number);
+  -- Surat suara anonim: tanpa voter_id dan tanpa jam pemungutan.
+  insert into public.votes (candidate_number, created_at)
+  values (p_candidate_number, date_trunc('day', now()));
 end;
 $$;
 
