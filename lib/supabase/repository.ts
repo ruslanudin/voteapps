@@ -4,22 +4,26 @@ import {
   Candidate,
   ElectionData,
   ElectionSettings,
+  ElectionStatus,
+  EffectiveStatus,
   ReportSettings,
   TallySummary,
   Voter,
   defaultElectionSettings,
   defaultReportSettings,
+  effectiveStatus,
   isVotingOpen,
   makeRandomToken,
   normalizeToken,
 } from '@/lib/election'
+import { parseWibDateTime } from '@/lib/schedule'
 
 type SettingsRow = {
   school_name: string
   event_title: string
   start_date: string
   end_date: string
-  status: ElectionSettings['status']
+  status: ElectionStatus
   theme: ElectionSettings['theme']
   // Opsional: baru ada setelah supabase/foto-header-paslon.sql dijalankan.
   header_photo?: string | null
@@ -336,6 +340,10 @@ function normalizeVoters(voters: Voter[] | undefined): VoterRowInput[] {
   return rows
 }
 
+const ELECTION_STATUSES: readonly ElectionStatus[] = ['draft', 'scheduled', 'active', 'closed']
+const SCHEDULED_SQL_MESSAGE =
+  'Status Terjadwal belum aktif di database. Jalankan supabase/status-terjadwal.sql di Supabase SQL Editor, lalu simpan ulang. Pengaturan lain belum tersimpan.'
+
 const PHOTO_SQL_MESSAGE =
   'Kolom foto header dan foto gabungan paslon belum ada di database. Jalankan supabase/foto-header-paslon.sql di Supabase SQL Editor, lalu simpan ulang.'
 
@@ -384,6 +392,17 @@ export async function saveFullElection(input: ElectionData): Promise<void> {
   const candidates = normalizeCandidates(data.candidates)
   const voters = normalizeVoters(data.voters)
 
+  if (!ELECTION_STATUSES.includes(settings.status)) {
+    throw new ElectionValidationError('Status pemilihan tidak dikenal.')
+  }
+  if (settings.status === 'scheduled') {
+    const start = parseWibDateTime(settings.startDate)
+    const end = parseWibDateTime(settings.endDate)
+    if (start === null || end === null || end <= start) {
+      throw new ElectionValidationError('Status Terjadwal butuh jam Mulai dan Selesai yang lengkap, dengan Selesai setelah Mulai.')
+    }
+  }
+
   const settingsRow: Record<string, unknown> = {
     id: 1,
     school_name: settings.schoolName,
@@ -401,6 +420,11 @@ export async function saveFullElection(input: ElectionData): Promise<void> {
     if (settings.headerPhoto) throw new ElectionValidationError(PHOTO_SQL_MESSAGE)
     delete settingsRow.header_photo
     ;({ error: settingsError } = await db.from('settings').upsert(settingsRow))
+  }
+  // Database yang belum menjalankan supabase/status-terjadwal.sql menolak
+  // status "scheduled" lewat batasan CHECK. Tidak ada yang tersimpan.
+  if (settingsError && settings.status === 'scheduled' && /settings_status_check|check constraint/i.test(settingsError.message)) {
+    throw new ElectionValidationError(SCHEDULED_SQL_MESSAGE)
   }
   if (settingsError) throw new Error(`Gagal menyimpan pengaturan: ${settingsError.message}`)
 
@@ -490,23 +514,28 @@ export async function saveFullElection(input: ElectionData): Promise<void> {
 // Gerbang status pemilihan. Server selalu memeriksa ulang status terbaru dari
 // database agar pemilih yang halaman surat suaranya masih terbuka tidak bisa
 // mengirim suara setelah panitia menutup pemilihan.
-async function getVotingGate(): Promise<{ open: boolean; status: ElectionSettings['status'] }> {
+// Status Terjadwal dihitung dengan jam server; fungsi cast_vote di database
+// memeriksa ulang dengan jam database sebelum suara dicatat.
+async function getVotingGate(): Promise<{ open: boolean; status: EffectiveStatus }> {
   const db = getSupabaseAdmin()
   const { data, error } = await db
     .from('settings')
-    .select('status')
+    .select('status, start_date, end_date')
     .eq('id', 1)
-    .maybeSingle<{ status: ElectionSettings['status'] }>()
+    .maybeSingle<{ status: ElectionStatus; start_date: string; end_date: string }>()
   // Gagal membaca status = jangan menerima suara (fail closed).
   if (error) throw new Error(`Gagal membaca status pemilihan: ${error.message}`)
-  const status = data?.status ?? 'draft'
+  const status = effectiveStatus(
+    data ? { status: data.status, startDate: data.start_date, endDate: data.end_date } : null,
+    Date.now(),
+  )
   return { open: isVotingOpen(status), status }
 }
 
 export async function verifyVoter(
   studentId: string,
   token: string,
-): Promise<{ ok: boolean; name?: string; reason?: string; status?: ElectionSettings['status'] }> {
+): Promise<{ ok: boolean; name?: string; reason?: string; status?: EffectiveStatus }> {
   const gate = await getVotingGate()
   if (!gate.open) return { ok: false, reason: 'not_open', status: gate.status }
 
@@ -571,7 +600,7 @@ export async function castVote(
   studentId: string,
   candidateNumber: string,
   token: string,
-): Promise<{ ok: boolean; reason?: string; status?: ElectionSettings['status'] }> {
+): Promise<{ ok: boolean; reason?: string; status?: EffectiveStatus }> {
   const gate = await getVotingGate()
   if (!gate.open) return { ok: false, reason: 'not_open', status: gate.status }
 
@@ -600,8 +629,8 @@ export async function castVote(
     if (message.includes('already_voted')) return { ok: false, reason: 'already_voted' }
     if (message.includes('voter_not_found')) return { ok: false, reason: 'not_found' }
     if (message.includes('invalid_candidate')) return { ok: false, reason: 'invalid_candidate' }
-    // Dilempar oleh fungsi database bila status berubah menjadi bukan
-    // "active" di antara pemeriksaan di atas dan penulisan suara.
+    // Dilempar oleh fungsi database bila pemilihan tertutup menurut jam dan
+    // status di database (mis. baru ditutup, atau jam Selesai baru lewat).
     if (message.includes('election_not_open')) {
       const latest = await getVotingGate()
       return { ok: false, reason: 'not_open', status: latest.status }

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, ChevronRight, Gauge, LockKeyhole, Vote } from 'lucide-react'
-import { Candidate, ElectionSettings, TallySummary, defaultElectionSettings } from '@/lib/election'
+import { Candidate, ElectionSettings, TallySummary, defaultElectionSettings, effectiveStatus } from '@/lib/election'
 import { applyTheme } from '@/lib/theme'
 
 const MONTHS_ID = [
@@ -45,7 +45,7 @@ function initialsOf(name: string): string {
     .toUpperCase()
 }
 
-export default function ResultsPage({ initialSettings }: { initialSettings: ElectionSettings | null }) {
+export default function ResultsPage({ initialSettings, serverNow }: { initialSettings: ElectionSettings | null; serverNow: number }) {
   const [data, setData] = useState<{ settings: ElectionSettings; tally: TallySummary }>({
     // Pengaturan asli datang dari server bersama halaman; pengaturan bawaan
     // hanya dipakai bila server gagal membacanya.
@@ -65,9 +65,12 @@ export default function ResultsPage({ initialSettings }: { initialSettings: Elec
   // Foto calon diambil sekali saja; polling 3 detik berikutnya berjalan tanpa foto.
   const [photos, setPhotos] = useState<Record<string, { photo?: string; vicePhoto?: string; pairPhoto?: string }>>({})
   const photosLoaded = useRef(false)
-  // Status "closed" membuat hasil final terbuka untuk umum, jadi polling tidak
-  // perlu secepat saat suara masih berjalan.
-  const pollDelay = data.settings.status === 'closed' ? 15000 : 3000
+  // Keadaan nyata pemilihan (status panitia digabung jadwal Terjadwal).
+  // Render pertama memakai jam server agar tampilan server dan browser sama.
+  const currentStatus = effectiveStatus(data.settings, now ? now.getTime() : serverNow)
+  // Pemilihan yang sudah ditutup membuat hasil final terbuka untuk umum, jadi
+  // polling tidak perlu secepat saat suara masih berjalan.
+  const pollDelay = currentStatus === 'closed' ? 15000 : 3000
 
   async function load() {
     try {
@@ -168,7 +171,7 @@ export default function ResultsPage({ initialSettings }: { initialSettings: Elec
   }, [themeName])
 
   const { settings, tally } = data
-  const isFinal = settings.status === 'closed'
+  const isFinal = currentStatus === 'closed'
   const leader = tally.rows[0]
   const topVotes = leader?.votes ?? 0
   const hasClearLeader = topVotes > 0 && (!tally.rows[1] || tally.rows[1].votes < topVotes)
@@ -179,11 +182,13 @@ export default function ResultsPage({ initialSettings }: { initialSettings: Elec
   const noVotesYet = tally.totalVotes === 0
   const stamp = (isFinal ? parseDate(settings.endDate) : null) ?? now
   const statusLabel =
-    settings.status === 'closed'
+    currentStatus === 'closed'
       ? 'PEMILIHAN DITUTUP'
-      : settings.status === 'draft'
+      : currentStatus === 'draft'
         ? 'DRAFT · BELUM DIMULAI'
-        : 'SEDANG BERLANGSUNG'
+        : currentStatus === 'upcoming'
+          ? 'TERJADWAL · BELUM DIMULAI'
+          : 'SEDANG BERLANGSUNG'
 
   return (
     <main className="election-shell">

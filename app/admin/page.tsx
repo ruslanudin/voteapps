@@ -3,7 +3,8 @@
 import { FormEvent, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, CalendarDays, FileText, GraduationCap, LockKeyhole, LogOut, Mail, Palette, Printer, RefreshCw, RotateCcw, Save, School, Trash2, Upload, UserPlus, Users, Vote } from 'lucide-react'
 import * as XLSX from 'xlsx'
-import { Candidate, ElectionData, ElectionSettings, ReportSettings, Voter, defaultCandidates, defaultElectionSettings, defaultReportSettings, defaultVoters, makeRandomToken, normalizeToken } from '@/lib/election'
+import { Candidate, ElectionData, ElectionSettings, ReportSettings, Voter, defaultCandidates, defaultElectionSettings, defaultReportSettings, defaultVoters, effectiveStatus, makeRandomToken, normalizeToken } from '@/lib/election'
+import { formatMoment, parseWibDateTime } from '@/lib/schedule'
 import { blobToDataUrl, compressImage, isInlinePhoto, PHOTO_SIZES, PhotoStorageMissingError, uploadPhoto, type PhotoKind } from '@/lib/image'
 import { importVotersFromWorkbook } from '@/lib/voter-import'
 
@@ -71,6 +72,13 @@ export default function AdminPage() {
     voters: defaultVoters,
   })
   const [notice, setNotice] = useState('')
+  // Jam acuan untuk keadaan status Terjadwal; diisi di browser saja.
+  const [clock, setClock] = useState(0)
+  useEffect(() => {
+    setClock(Date.now())
+    const tick = window.setInterval(() => setClock(Date.now()), 15000)
+    return () => window.clearInterval(tick)
+  }, [])
   const [resetting, setResetting] = useState(false)
   const [saving, setSaving] = useState(false)
   const [loaded, setLoaded] = useState(false)
@@ -704,6 +712,20 @@ export default function AdminPage() {
 
   const votedCount = data.voters.filter((voter) => voter.hasVoted).length
   const pendingCount = data.voters.length - votedCount
+  // Keadaan nyata pemilihan menurut status dan jadwal yang sedang diisi.
+  const currentStatus = effectiveStatus(data.settings, clock || Date.now())
+  const isClosedNow = currentStatus === 'closed'
+  const scheduleStartMs = parseWibDateTime(data.settings.startDate)
+  const scheduleEndMs = parseWibDateTime(data.settings.endDate)
+  const scheduleValid = scheduleStartMs !== null && scheduleEndMs !== null && scheduleEndMs > scheduleStartMs
+  let statusState = ''
+  if (data.settings.status === 'draft') statusState = 'Belum dibuka. Draft tidak pernah dibuka otomatis.'
+  else if (data.settings.status === 'active') statusState = 'Sedang berlangsung (dibuka manual oleh panitia).'
+  else if (data.settings.status === 'closed') statusState = 'Sudah ditutup (ditutup manual oleh panitia).'
+  else if (!scheduleValid) statusState = 'Isi jam Mulai dan Selesai dengan benar (Selesai setelah Mulai). Tanpa jadwal yang benar, pemilihan tidak akan dibuka.'
+  else if (currentStatus === 'upcoming') statusState = `Akan dibuka otomatis ${formatMoment(scheduleStartMs as number)}, lalu ditutup otomatis ${formatMoment(scheduleEndMs as number)}.`
+  else if (currentStatus === 'active') statusState = `Sedang berlangsung. Ditutup otomatis ${formatMoment(scheduleEndMs as number)}.`
+  else statusState = 'Sudah ditutup. Jam Selesai sudah lewat.'
   const tokenReady = data.voters.filter((voter) => normalizeToken(voter.token)).length
   const report = data.report ?? defaultReportSettings
 
@@ -727,7 +749,7 @@ export default function AdminPage() {
         <header className="admin-header">
           <div><span className="admin-kicker">DASHBOARD PEMILIHAN</span><h1>{tab === 'event' ? 'Pengaturan event' : tab === 'school' ? 'Data sekolah' : tab === 'voters' ? 'Daftar pemilih' : tab === 'candidates' ? 'Pasangan calon' : tab === 'theme' ? 'Tema warna aplikasi' : tab === 'report' ? 'Berita acara & PDF' : 'Surat undangan pemilihan'}</h1></div>
           <div className="admin-header-actions">
-            {data.settings.status === 'closed' && (
+            {isClosedNow && (
               <button className="admin-report" onClick={openReport}><FileText size={15} /> Berita acara PDF</button>
             )}
             <button className="admin-reset" onClick={handleReset} disabled={resetting}><RotateCcw size={15} /> {resetting ? 'Mereset…' : 'Reset pemilihan'}</button>
@@ -745,7 +767,7 @@ export default function AdminPage() {
                 <label className="span-2">JUDUL EVENT<input value={data.settings.eventTitle} onChange={(event) => updateSettings('eventTitle', event.target.value)} /></label>
                 <label>MULAI (WIB)<input type="datetime-local" value={data.settings.startDate} onChange={(event) => updateSettings('startDate', event.target.value)} /></label>
                 <label>SELESAI (WIB)<input type="datetime-local" value={data.settings.endDate} onChange={(event) => updateSettings('endDate', event.target.value)} /></label>
-                <p className="admin-helper">Jam Mulai dan Selesai dibaca sebagai <strong>WIB</strong> dan dipakai hitung mundur di halaman pemilih. Surat suara tetap dibuka dan ditutup lewat <strong>Status</strong> di bawah ini.</p>
+                <p className="admin-helper">Jam Mulai dan Selesai dibaca sebagai <strong>WIB</strong> dan dipakai hitung mundur di halaman pemilih. Dengan status <strong>Terjadwal</strong>, surat suara dibuka dan ditutup otomatis pada jam ini.</p>
                 <div className="span-2 header-photo-field">
                   <span className="header-photo-label">FOTO HEADER (opsional)</span>
                   {data.settings.headerPhoto ? <img className="header-photo-preview" src={data.settings.headerPhoto} alt="Pratinjau foto header" /> : null}
@@ -755,10 +777,11 @@ export default function AdminPage() {
                   </div>
                   <p className="admin-helper">Tampil di bagian atas halaman pemilih, misalnya foto bersama ketiga paslon. Foto tegak (poster) maupun mendatar bisa dipakai dan otomatis dikecilkan. Tanpa foto, header tampil seperti biasa.</p>
                 </div>
-                <label className="span-2">STATUS<select value={data.settings.status} onChange={(event) => updateSettings('status', event.target.value)}><option value="draft">Draft</option><option value="active">Berlangsung</option><option value="closed">Ditutup</option></select></label>
-                <p className="admin-helper">Surat suara hanya terbuka saat status <strong>Berlangsung</strong>. Saat status diubah menjadi <strong>Ditutup</strong> dan disimpan, pemilihan berhenti untuk semua pemilih (termasuk yang terdaftar dan belum memilih), hasil final terbuka untuk siapa saja, serta tombol <strong>Berita Acara PDF</strong> aktif di kanan atas. Atur logo sekolah pada tab <strong>Sekolah</strong>, serta nomor dan penanda tangan dokumen pada tab <strong>Berita Acara</strong>.</p>
-                {data.settings.status === 'closed' && pendingCount > 0 && (
-                  <p className="admin-helper admin-helper-warning">Status <strong>Ditutup</strong> aktif: {pendingCount} pemilih terdaftar belum memakai hak suaranya dan tidak bisa memilih lagi. Ubah kembali ke <strong>Berlangsung</strong> bila mereka masih perlu memilih, atau gunakan status pemilih di tab <strong>Pemilih</strong> untuk pencatatan manual.</p>
+                <label className="span-2">STATUS<select value={data.settings.status} onChange={(event) => updateSettings('status', event.target.value)}><option value="draft">Draft</option><option value="scheduled">Terjadwal (otomatis)</option><option value="active">Berlangsung</option><option value="closed">Ditutup</option></select></label>
+                <p className={`admin-helper admin-helper-state ${currentStatus === 'active' ? 'is-live' : ''}`}><strong>Keadaan sekarang:</strong> {statusState}</p>
+                <p className="admin-helper"><strong>Draft</strong> tidak pernah dibuka. <strong>Terjadwal</strong> membuka surat suara otomatis pada jam Mulai dan menutupnya pada jam Selesai. <strong>Berlangsung</strong> dan <strong>Ditutup</strong> membuka dan menutup secara manual, dan selalu menang atas jadwal. Setelah pemilihan ditutup, hasil final terbuka untuk siapa saja dan tombol <strong>Berita Acara PDF</strong> aktif di kanan atas. Perubahan status berlaku setelah <strong>Simpan semua</strong>.</p>
+                {isClosedNow && pendingCount > 0 && (
+                  <p className="admin-helper admin-helper-warning">Pemilihan sudah ditutup: {pendingCount} pemilih terdaftar belum memakai hak suaranya dan tidak bisa memilih lagi. Ubah ke <strong>Berlangsung</strong> bila mereka masih perlu memilih, atau gunakan status pemilih di tab <strong>Pemilih</strong> untuk pencatatan manual.</p>
                 )}
               </div>
             </section>
@@ -901,7 +924,7 @@ export default function AdminPage() {
               </div>
               <div className="admin-card-actions">
                 <button className="admin-secondary" onClick={() => saveReport()}><Save size={15} /> Simpan pengaturan</button>
-                <button className="admin-primary compact" onClick={openReport} disabled={data.settings.status !== 'closed'}><FileText size={15} /> Buka berita acara</button>
+                <button className="admin-primary compact" onClick={openReport} disabled={!isClosedNow}><FileText size={15} /> Buka berita acara</button>
               </div>
             </div>
             <div className="admin-form-grid">
@@ -922,8 +945,8 @@ export default function AdminPage() {
                 <p>Sertakan tabel rekapitulasi partisipasi pemilih per kelas. Jika dimatikan, berita acara hanya menampilkan rekapitulasi suara secara keseluruhan.</p>
               </div>
               <p className="admin-helper span-2">Perolehan suara selalu diringkas sebagai total dan tidak dirinci menurut kelas untuk menjaga kerahasiaan surat suara. Pilihan di atas hanya mengatur tabel partisipasi pemilih.</p>
-              {data.settings.status !== 'closed' && (
-                <p className="admin-helper span-2">Berita acara baru dapat dicetak setelah STATUS pemilihan diubah menjadi <strong>Ditutup</strong> dan disimpan.</p>
+              {!isClosedNow && (
+                <p className="admin-helper span-2">Berita acara baru dapat dicetak setelah pemilihan ditutup: STATUS diubah menjadi <strong>Ditutup</strong> dan disimpan, atau jam Selesai status <strong>Terjadwal</strong> sudah lewat.</p>
               )}
             </div>
           </section>

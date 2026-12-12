@@ -1,15 +1,18 @@
 import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
+import { effectiveStatus } from '@/lib/election'
 import { getResults, getVoterStatus } from '@/lib/supabase/repository'
 import { VOTER_COOKIE, verifyVoterToken } from '@/lib/voter-auth'
 
 export const dynamic = 'force-dynamic'
 
 // Aturan akses realcount:
-// - Pemilihan masih berlangsung (draft/active): hanya pemilih yang sudah
+// - Pemilihan belum ditutup (draft, terjadwal sebelum/selama jadwal, atau
+//   berlangsung): hanya pemilih yang sudah
 //   memilih. Akses dibuka lewat /api/results/access atau otomatis setelah
 //   /api/vote berhasil, agar pilihan pemilih lain tidak memengaruhi suara.
-// - Pemilihan sudah ditutup (closed): hasil final terbuka untuk siapa saja,
+// - Pemilihan sudah ditutup (Ditutup, atau Terjadwal yang jam Selesainya
+//   sudah lewat): hasil final terbuka untuk siapa saja,
 //   tanpa cookie maupun nomor identitas.
 const LOCKED_MESSAGE = 'Hasil hanya bisa dilihat setelah pemilihan ditutup atau oleh pemilih yang sudah memilih.'
 
@@ -17,7 +20,7 @@ export async function GET(request: Request) {
   try {
     const data = await getResults()
 
-    if (data.settings.status !== 'closed') {
+    if (effectiveStatus(data.settings, Date.now()) !== 'closed') {
       const cookieStore = await cookies()
       const voterId = verifyVoterToken(cookieStore.get(VOTER_COOKIE)?.value)
       if (!voterId) {

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { ArrowLeft, LockKeyhole, Printer, ShieldCheck } from 'lucide-react'
-import { ElectionSettings, ReportSettings, TallySummary } from '@/lib/election'
+import { ElectionSettings, ReportSettings, TallySummary, effectiveStatus } from '@/lib/election'
 
 type ReportData = {
   settings: ElectionSettings
@@ -134,9 +134,17 @@ export default function AdminBeritaAcaraPage() {
   }
 
   const { settings, tally, report } = data
-  const isClosed = settings.status === 'closed'
+  // Terjadwal yang jam Selesainya sudah lewat dihitung sama dengan Ditutup.
+  const currentStatus = effectiveStatus(settings, Date.now())
+  const isClosed = currentStatus === 'closed'
   const statusText =
-    settings.status === 'closed' ? 'Ditutup' : settings.status === 'active' ? 'Berlangsung' : 'Draft'
+    settings.status === 'scheduled'
+      ? currentStatus === 'active'
+        ? 'Terjadwal (sedang berlangsung)'
+        : 'Terjadwal (belum dibuka)'
+      : currentStatus === 'active'
+        ? 'Berlangsung'
+        : 'Draft'
 
   if (!isClosed) {
     return (
@@ -146,7 +154,7 @@ export default function AdminBeritaAcaraPage() {
           <h1>Berita acara belum tersedia</h1>
           <p>Berita acara rekapitulasi dan berkas PDF baru dapat dibuat setelah panitia menutup pemilihan.</p>
           <p className="report-lock-note">
-            Status pemilihan saat ini: <strong>{statusText}</strong>. Buka <a href="/admin">dashboard admin</a> → tab Event → ubah STATUS menjadi “Ditutup”, lalu simpan.
+            Status pemilihan saat ini: <strong>{statusText}</strong>. Buka <a href="/admin">dashboard admin</a> → tab Event → ubah STATUS menjadi “Ditutup”, lalu simpan. Status Terjadwal tertutup sendiri setelah jam Selesai.
           </p>
           <div className="report-lock-actions">
             <a className="admin-primary compact" href="/admin">Buka dashboard admin</a>

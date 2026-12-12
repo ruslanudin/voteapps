@@ -11,7 +11,7 @@ create table if not exists public.settings (
   event_title text not null default 'PEMILIHAN KETUA & WAKIL KETUA OSIS 2026',
   start_date text not null default '2026-12-14T07:00',
   end_date text not null default '2026-12-14T21:00',
-  status text not null default 'active' check (status in ('draft', 'active', 'closed')),
+  status text not null default 'active' check (status in ('draft', 'scheduled', 'active', 'closed')),
   theme text not null default 'violet' check (theme in ('violet', 'emerald', 'sunset', 'ocean', 'midnight')),
   updated_at timestamptz not null default now()
 );
@@ -129,6 +129,63 @@ on conflict (id) do nothing;
 -- =====================================================================
 -- Fungsi transaksional: mencatat suara secara atomik & anonim
 -- =====================================================================
+-- Jadwal "YYYY-MM-DDTHH:mm" dibaca sebagai jam WIB (Asia/Jakarta); teks yang
+-- tidak bisa dibaca menghasilkan NULL. Lihat juga supabase/status-terjadwal.sql.
+create or replace function public.election_schedule_time(p_value text)
+returns timestamptz
+language plpgsql
+stable
+set search_path = public
+as $$
+declare
+  v text := btrim(coalesce(p_value, ''));
+begin
+  if v = '' then
+    return null;
+  end if;
+  if v ~ '^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?)?$' then
+    return (replace(v, 'T', ' ')::timestamp) at time zone 'Asia/Jakarta';
+  end if;
+  return v::timestamptz;
+exception when others then
+  return null;
+end;
+$$;
+
+-- Surat suara terbuka bila status "active" (Berlangsung), atau "scheduled"
+-- (Terjadwal) dan jam database berada di antara Mulai dan Selesai.
+-- "draft" dan "closed" selalu tertutup.
+create or replace function public.election_is_open()
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  s record;
+  v_start timestamptz;
+  v_end timestamptz;
+begin
+  select status, start_date, end_date into s from public.settings where id = 1;
+  if not found then
+    return false;
+  end if;
+  if s.status = 'active' then
+    return true;
+  end if;
+  if s.status <> 'scheduled' then
+    return false;
+  end if;
+  v_start := public.election_schedule_time(s.start_date);
+  v_end := public.election_schedule_time(s.end_date);
+  if v_start is null or v_end is null or v_end <= v_start then
+    return false;
+  end if;
+  return now() >= v_start and now() < v_end;
+end;
+$$;
+
 create or replace function public.cast_vote(p_voter_id text, p_candidate_number text)
 returns void
 language plpgsql
@@ -136,9 +193,9 @@ security definer
 set search_path = public
 as $$
 begin
-  -- Pemilihan harus berstatus "active". Status "draft"/"closed" menolak semua
+  -- Draft/Ditutup, atau Terjadwal di luar jam Mulai–Selesai, menolak semua
   -- suara, termasuk dari pemilih terdaftar yang belum memakai hak suaranya.
-  if not exists (select 1 from public.settings where id = 1 and status = 'active') then
+  if not public.election_is_open() then
     raise exception 'election_not_open';
   end if;
 
@@ -170,6 +227,8 @@ $$;
 grant all privileges on public.votes to service_role;
 grant all privileges on public.vote_counts to service_role;
 grant execute on function public.cast_vote(text, text) to service_role;
+grant execute on function public.election_is_open() to service_role;
+grant execute on function public.election_schedule_time(text) to service_role;
 
 -- Reset pemilihan: hapus semua surat suara anonim & kembalikan status pemilih.
 -- Klausa WHERE wajib agar lolos proteksi safe-update Supabase.
@@ -250,3 +309,5 @@ revoke execute on function public.reset_votes() from public, anon, authenticated
 revoke execute on function public.auth_failure_count(text, int) from public, anon, authenticated;
 revoke execute on function public.auth_failure_record(text, int) from public, anon, authenticated;
 revoke execute on function public.auth_failure_clear(text) from public, anon, authenticated;
+revoke execute on function public.election_is_open() from public, anon, authenticated;
+revoke execute on function public.election_schedule_time(text) from public, anon, authenticated;

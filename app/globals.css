@@ -490,6 +490,9 @@ button:focus-visible, a:focus-visible { outline-color: #aa97ff; }
 .admin-helper strong { color: #5f5580; }
 .admin-helper-warning { margin-top: 10px; padding: 9px 11px; border: 1px solid #f3ddbe; border-radius: 8px; color: #a2591d; background: #fff7ec; }
 .admin-helper-warning strong { color: #8a4a15; }
+.admin-helper-state { padding: 9px 11px; border: 1px solid #e4e0ee; border-radius: 8px; color: #4f4766; background: #f8f7fc; }
+.admin-helper-state.is-live { border-color: #cfe8d8; color: #1f6b3f; background: #f0faf4; }
+.admin-helper-state strong { color: inherit; }
 .admin-report { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; border: 1px solid #cfe4c2; border-radius: 8px; padding: 0 12px; color: #4f7327; background: #f4faee; font-family: inherit; font-size: 10px; font-weight: 800; white-space: nowrap; cursor: pointer; }
 .admin-report:hover { border-color: #bcdcac; background: #eaf6df; }
 .admin-header { flex-wrap: wrap; gap: 12px; }
