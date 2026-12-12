@@ -195,7 +195,7 @@ export default function ResultsPage({ initialSettings, serverNow }: { initialSet
     <main className="election-shell">
       <header className="topbar">
         <a className="brand" href="/" aria-label="Suara Kita beranda"><span className="brand-mark"><Vote size={19} /></span><span>suara<span className="brand-light">kita</span><small>PEMILIHAN OSIS</small></span></a>
-        <nav className="top-nav" aria-label="Navigasi utama"><a href="/">Pemilihan</a><a className="active" href="/hasil">Hasil</a><a href="/admin">Admin</a></nav>
+        <nav className="top-nav" aria-label="Navigasi utama"><a href="/">Pemilihan</a><a className="active" href="/hasil">Hasil</a><a href="/tentang">Tentang</a><a href="/admin">Admin</a></nav>
         <div className="school-chip"><span className="school-dot" />{settings.schoolName.toUpperCase()} <ChevronRight size={14} /></div>
       </header>
 

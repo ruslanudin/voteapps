@@ -8,8 +8,8 @@ type SiteFooterProps = {
 export default function SiteFooter({ onHome = false }: SiteFooterProps) {
   const home = onHome ? '#home' : '/'
   const links = onHome
-    ? [{ href: '#pemilihan', label: 'Pemilihan' }, { href: '/hasil', label: 'Hasil' }, { href: '#tentang', label: 'Tentang' }]
-    : [{ href: '/', label: 'Pemilihan' }, { href: '/hasil', label: 'Hasil' }, { href: '/#tentang', label: 'Tentang' }]
+    ? [{ href: '#pemilihan', label: 'Pemilihan' }, { href: '/hasil', label: 'Hasil' }, { href: '/tentang', label: 'Tentang' }]
+    : [{ href: '/', label: 'Pemilihan' }, { href: '/hasil', label: 'Hasil' }, { href: '/tentang', label: 'Tentang' }]
 
   return (
     <footer className="site-footer" id={onHome ? 'tentang' : undefined}>
