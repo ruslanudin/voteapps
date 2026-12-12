@@ -196,6 +196,44 @@ export default function VotingPage({ initialElection, serverNow }: { initialElec
   }
   const units = countdownTarget !== null ? countdownUnits(countdownTarget - now) : []
 
+  // Chip status di bar atas (HP): ringkas, mengikuti keadaan nyata pemilihan.
+  const pad2 = (value: number) => String(value).padStart(2, '0')
+  const wibClock = (timestamp: number) => {
+    const date = new Date(timestamp + 7 * 60 * 60 * 1000)
+    return `${pad2(date.getUTCHours())}.${pad2(date.getUTCMinutes())}`
+  }
+  const wibDay = (timestamp: number) => {
+    const date = new Date(timestamp + 7 * 60 * 60 * 1000)
+    return `${date.getUTCDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][date.getUTCMonth()]}`
+  }
+  let topStatus: { text: string; tone: 'live' | 'soon' | 'off'; label: string }
+  if (status === 'active') {
+    if (phase === 'during' && scheduleEnd !== null) {
+      const left = Math.max(0, Math.floor((scheduleEnd - now) / 60000))
+      topStatus = { text: `Sisa ${pad2(Math.floor(left / 60))}:${pad2(left % 60)}`, tone: 'live', label: `Pemilihan berlangsung, sisa ${Math.floor(left / 60)} jam ${left % 60} menit` }
+    } else {
+      topStatus = { text: 'Berlangsung', tone: 'live', label: 'Pemilihan sedang berlangsung' }
+    }
+  } else if (status === 'closed') {
+    topStatus = { text: 'Ditutup', tone: 'off', label: 'Pemilihan sudah ditutup' }
+  } else if (phase === 'before' && scheduleStart !== null) {
+    const sameDay = scheduleStart - now < 24 * 60 * 60 * 1000 && wibDay(scheduleStart) === wibDay(now)
+    const when = sameDay ? wibClock(scheduleStart) : wibDay(scheduleStart)
+    topStatus = { text: `Dibuka ${when}`, tone: 'soon', label: `Pemilihan dibuka ${sameDay ? `pukul ${when} WIB` : `tanggal ${when}`}` }
+  } else {
+    topStatus = { text: 'Belum dibuka', tone: 'soon', label: 'Pemilihan belum dibuka' }
+  }
+
+  // Bar atas di HP mengecil dan agak transparan setelah halaman digulir.
+  // Ambang naik dan turun dibedakan agar bar tidak berkedip di batasnya.
+  const [scrolled, setScrolled] = useState(false)
+  useEffect(() => {
+    const onScroll = () => setScrolled((current) => (current ? window.scrollY > 8 : window.scrollY > 48))
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+
   async function verifyStudent(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const response = await fetch('/api/verify', {
@@ -262,6 +300,7 @@ export default function VotingPage({ initialElection, serverNow }: { initialElec
     }
   }
 
+  const navLinks = <><a className="active" href="#pemilihan">Pemilihan</a><a href="/hasil">Hasil</a><a href="#tentang">Tentang</a><a href="/admin">Admin</a></>
   const brand = <a className="brand" href="#home" aria-label="Suara Kita beranda"><span className="brand-mark"><Vote size={19} /></span><span>suara<span className="brand-light">kita</span><small>PEMILIHAN OSIS</small></span></a>
 
   // Data belum ada: tampilkan keadaan memuat (atau pesan gangguan), bukan data contoh.
@@ -280,11 +319,14 @@ export default function VotingPage({ initialElection, serverNow }: { initialElec
 
   return (
     <main className="election-shell">
-      <header className="topbar">
+      <header className={`topbar topbar-sticky ${scrolled ? 'is-scrolled' : ''}`}>
         {brand}
-        <nav className="top-nav" aria-label="Navigasi utama"><a className="active" href="#pemilihan">Pemilihan</a><a href="/hasil">Hasil</a><a href="#tentang">Tentang</a><a href="/admin">Admin</a></nav>
+        <span className={`top-status is-${topStatus.tone}`} title={topStatus.label}><span className="top-status-dot" aria-hidden="true" />{topStatus.text}</span>
+        <nav className="top-nav top-nav-desktop" aria-label="Navigasi utama">{navLinks}</nav>
         <div className="school-chip"><span className="school-dot" />{election.settings.schoolName.toUpperCase()} <ChevronRight size={14} /></div>
       </header>
+      {/* Di HP navigasi berada di bawah bar atas dan ikut tergulir, jadi bar yang menempel tetap tipis. */}
+      <nav className="top-nav top-nav-mobile" aria-label="Navigasi utama">{navLinks}</nav>
 
       {serverReachable === false && <div className="prototype-note" role="status"><span className="note-dot" /><span><strong>Koneksi ke server pemilihan terputus.</strong> Data di bawah mungkin belum yang terbaru. Muat ulang halaman, atau hubungi panitia bila masih gagal.</span></div>}
 

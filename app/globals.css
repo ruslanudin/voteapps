@@ -951,3 +951,44 @@ body { font-size: 16px; line-height: 1.55; }
 .install-hint { margin: 10px 0 2px; padding-top: 10px; border-top: 1px solid #ffffff22; font-size: 14px; line-height: 1.5; color: #fff; }
 .install-hint svg { display: inline; vertical-align: -2px; }
 @media (min-width: 769px) { .install-bar, .install-spacer { display: none; } }
+
+/* Bar atas HP: menempel saat digulir, logo di kiri, status pemilihan di kanan.
+   Navigasi berada di bawahnya dan ikut tergulir, jadi bar tetap tipis. */
+.top-status, .top-nav-mobile { display: none; }
+@media (max-width: 760px) {
+  html { scroll-padding-top: 66px; }
+  .topbar.topbar-sticky {
+    position: sticky; top: 0; z-index: 12; overflow-anchor: none;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    height: calc(58px + env(safe-area-inset-top)); margin: 0 -20px; padding: env(safe-area-inset-top) max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left));
+    background: #f8f7fcf7; border-bottom: 1px solid #e8e5f0;
+    transition: height .22s ease, background-color .22s ease, box-shadow .22s ease;
+  }
+  .topbar-sticky .brand { min-width: 0; }
+  .topbar-sticky .brand-mark { transition: width .22s ease, height .22s ease, border-radius .22s ease; }
+  .topbar-sticky .school-chip, .topbar-sticky .top-nav-desktop { display: none; }
+  .topbar-sticky .top-status { display: inline-flex; }
+  .topbar-sticky.is-scrolled { height: calc(50px + env(safe-area-inset-top)); background: #f8f7fcc4; border-bottom-color: #e8e5f0aa; box-shadow: 0 8px 22px #2a1f4014; -webkit-backdrop-filter: saturate(1.6) blur(14px); backdrop-filter: saturate(1.6) blur(14px); }
+  .topbar-sticky.is-scrolled .brand small { display: none; }
+  .topbar-sticky.is-scrolled .brand-mark { width: 28px; height: 28px; border-radius: 9px; }
+  .top-nav.top-nav-mobile { display: flex; height: 42px; gap: 22px; font-size: 14px; border-bottom: 1px solid #e8e5f0; }
+  .top-status {
+    align-items: center; gap: 7px; height: 30px; padding: 0 12px; border: 1px solid #e6e2ef; border-radius: 999px;
+    color: #4f4766; background: #fff; font-size: 13px; font-weight: 700; letter-spacing: .1px; white-space: nowrap; font-variant-numeric: tabular-nums;
+  }
+  .top-status-dot { width: 7px; height: 7px; border-radius: 50%; background: #a39bb5; flex: none; }
+  .top-status.is-live { color: #1f6b3f; border-color: #cfe8d8; background: #effaf3; }
+  .top-status.is-live .top-status-dot { background: #22a35a; animation: top-status-pulse 1.8s ease-out infinite; }
+  .top-status.is-soon { color: color-mix(in srgb, var(--app-primary, #7054e8) 82%, #000); border-color: color-mix(in srgb, var(--app-primary, #7054e8) 28%, #fff); background: color-mix(in srgb, var(--app-primary, #7054e8) 8%, #fff); }
+  .top-status.is-soon .top-status-dot { background: var(--app-primary, #7054e8); }
+}
+@media (max-width: 600px) {
+  .topbar.topbar-sticky { height: calc(56px + env(safe-area-inset-top)); margin: 0 -14px; padding-right: max(14px, env(safe-area-inset-right)); padding-left: max(14px, env(safe-area-inset-left)); }
+  .topbar-sticky.is-scrolled { height: calc(48px + env(safe-area-inset-top)); }
+  .top-nav.top-nav-mobile { gap: 18px; }
+}
+@keyframes top-status-pulse { 0% { box-shadow: 0 0 0 0 #22a35a73; } 80%, 100% { box-shadow: 0 0 0 7px #22a35a00; } }
+@media (prefers-reduced-motion: reduce) {
+  .topbar.topbar-sticky, .topbar-sticky .brand-mark { transition: none; }
+  .top-status.is-live .top-status-dot { animation: none; }
+}
