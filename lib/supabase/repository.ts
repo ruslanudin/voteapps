@@ -47,6 +47,11 @@ type CandidateRow = {
   vision: string
   program: string
   position: number
+  // Opsional: kolom ini baru ada setelah supabase/paslon-srmp-2026.sql dijalankan.
+  president_class?: string | null
+  vice_class?: string | null
+  slogan?: string | null
+  mission?: string | null
 }
 
 type VoterRow = {
@@ -100,6 +105,10 @@ function mapCandidate(row: CandidateRow): Candidate {
     profile: row.profile,
     vision: row.vision,
     program: row.program,
+    presidentClass: row.president_class ?? '',
+    viceClass: row.vice_class ?? '',
+    slogan: row.slogan ?? '',
+    mission: row.mission ?? '',
   }
 }
 
@@ -201,7 +210,13 @@ type CandidateRowInput = {
   vision: string
   program: string
   position: number
+  president_class: string
+  vice_class: string
+  slogan: string
+  mission: string
 }
+
+const CANDIDATE_DETAIL_COLUMNS = ['president_class', 'vice_class', 'slogan', 'mission'] as const
 
 type VoterRowInput = {
   id: string
@@ -241,6 +256,10 @@ function normalizeCandidates(candidates: Candidate[] | undefined): CandidateRowI
       vision: candidate.vision ?? '',
       program: candidate.program ?? '',
       position: index + 1,
+      president_class: candidate.presidentClass ?? '',
+      vice_class: candidate.viceClass ?? '',
+      slogan: candidate.slogan ?? '',
+      mission: candidate.mission ?? '',
     }
   })
 }
@@ -283,6 +302,13 @@ function normalizeVoters(voters: Voter[] | undefined): VoterRowInput[] {
   return rows
 }
 
+function isMissingDetailColumn(message: string): boolean {
+  return (
+    CANDIDATE_DETAIL_COLUMNS.some((column) => message.includes(column)) &&
+    /does not exist|could not find/i.test(message)
+  )
+}
+
 async function deleteMissingRows(
   table: 'candidates' | 'voters',
   column: 'number' | 'id',
@@ -319,9 +345,26 @@ export async function saveFullElection(data: ElectionData): Promise<void> {
   if (settingsError) throw new Error(`Gagal menyimpan pengaturan: ${settingsError.message}`)
 
   // Pasangan calon: upsert berdasarkan nomor paslon (unik), lalu hapus sisanya.
-  const { error: candidateUpsertError } = await db
+  let { error: candidateUpsertError } = await db
     .from('candidates')
     .upsert(candidates, { onConflict: 'number' })
+  // Database yang belum menjalankan supabase/paslon-srmp-2026.sql belum punya
+  // kolom kelas/slogan/misi. Simpan tanpa kolom itu bila semuanya kosong;
+  // bila ada isinya, minta panitia menjalankan file SQL agar tidak hilang.
+  if (candidateUpsertError && isMissingDetailColumn(candidateUpsertError.message)) {
+    const hasDetails = candidates.some((row) => CANDIDATE_DETAIL_COLUMNS.some((column) => row[column]))
+    if (hasDetails) {
+      throw new ElectionValidationError(
+        'Kolom kelas, slogan, dan misi belum ada di database. Jalankan supabase/paslon-srmp-2026.sql di Supabase SQL Editor, lalu simpan ulang.',
+      )
+    }
+    const basicRows = candidates.map((row) => {
+      const copy: Partial<CandidateRowInput> = { ...row }
+      for (const column of CANDIDATE_DETAIL_COLUMNS) delete copy[column]
+      return copy
+    })
+    ;({ error: candidateUpsertError } = await db.from('candidates').upsert(basicRows, { onConflict: 'number' }))
+  }
   if (candidateUpsertError) {
     throw new Error(`Gagal menyimpan pasangan calon: ${candidateUpsertError.message}`)
   }

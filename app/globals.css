@@ -210,6 +210,10 @@ button:focus-visible, a:focus-visible { outline: 3px solid #92b899; outline-offs
 
 .candidate-profile { margin-top: 8px; }
 .candidate-profile p { margin: 4px 0 0; color: #606e64; font-size: 8px; line-height: 1.45; }
+.candidate-class { display: block; margin-top: 2px; color: #89948c; font-size: 8px; font-weight: 600; }
+.candidate-slogan { margin: 10px 0 0; color: #4c5a51; font-size: 9px; font-style: italic; line-height: 1.45; }
+/* Misi dan program kerja ditulis satu poin per baris. */
+.candidate-profile p, .candidate-vision p, .programs p { white-space: pre-line; }
 
 .admin-login-shell { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: #24203a; }
 .admin-login-card { width: min(100%, 410px); display: flex; flex-direction: column; gap: 16px; padding: 34px; border: 1px solid #3e3857; border-radius: 18px; background: #fff; box-shadow: 0 24px 80px #100d2470; }
