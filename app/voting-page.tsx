@@ -5,6 +5,7 @@ import { ArrowRight, BadgeCheck, BarChart3, Check, ChevronRight, Clock3, Fingerp
 import {
   Candidate,
   ElectionSettings,
+  effectiveStatus,
   isVotingOpen,
   votingUnavailableMessage,
   votingUnavailableTitle,
@@ -146,12 +147,6 @@ export default function VotingPage({ initialElection, serverNow }: { initialElec
   }, [themeName])
 
   const candidates = election?.candidates ?? []
-  const status = election?.settings.status
-  // Surat suara hanya terbuka saat status "Berlangsung"; "Draft" dan "Ditutup"
-  // sama-sama menolak pemilih, walau sudah terdaftar dan belum memilih.
-  const votingOpen = isVotingOpen(status)
-  const unavailableMessage = votingUnavailableMessage(status)
-
   // Hitung mundur mengikuti jadwal Mulai/Selesai di admin (jam WIB). Render
   // pertama memakai jam server agar tampilan server dan browser sama.
   const [now, setNow] = useState(serverNow)
@@ -160,6 +155,16 @@ export default function VotingPage({ initialElection, serverNow }: { initialElec
     const tick = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(tick)
   }, [])
+
+  // Keadaan nyata pemilihan: status panitia digabung dengan jadwal. Status
+  // Terjadwal membuka dan menutup panel sendiri saat jamnya tiba; server dan
+  // database tetap memeriksa ulang setiap suara.
+  const status = effectiveStatus(election?.settings, now)
+  // Surat suara hanya terbuka saat keadaannya "berlangsung"; Draft, Terjadwal
+  // sebelum jam Mulai, dan Ditutup menolak pemilih, walau belum memilih.
+  const votingOpen = isVotingOpen(status)
+  const startDate = election?.settings.startDate
+  const unavailableMessage = votingUnavailableMessage(status, startDate)
   const scheduleStart = parseWibDateTime(election?.settings.startDate)
   const scheduleEnd = parseWibDateTime(election?.settings.endDate)
   const phase = schedulePhase(scheduleStart, scheduleEnd, now)
@@ -203,7 +208,7 @@ export default function VotingPage({ initialElection, serverNow }: { initialElec
       setMessage(`Identitas ${result.name} siap untuk pemilihan.`)
     } else if (result.reason === 'not_open') {
       setVerified(false)
-      setMessage(votingUnavailableMessage(result.status))
+      setMessage(votingUnavailableMessage(result.status, startDate))
       void refreshElection()
     } else if (result.reason === 'invalid_token') {
       setVerified(false)
@@ -238,7 +243,7 @@ export default function VotingPage({ initialElection, serverNow }: { initialElec
     } else if (result.reason === 'not_open') {
       setVerified(false)
       setSelected(null)
-      setMessage(votingUnavailableMessage(result.status))
+      setMessage(votingUnavailableMessage(result.status, startDate))
       void refreshElection()
     } else if (result.reason === 'invalid_token') {
       setVerified(false)

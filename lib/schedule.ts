@@ -47,6 +47,12 @@ export function formatSchedule(start: number | null, end: number | null): string
   return `${only.day}, ${only.date} ${only.month} ${only.year} · ${only.clock} WIB`
 }
 
+// Contoh: "Senin, 14 Des 2026 pukul 07.00 WIB".
+export function formatMoment(timestamp: number): string {
+  const p = wibParts(timestamp)
+  return `${p.day}, ${p.date} ${p.month} ${p.year} pukul ${p.clock} WIB`
+}
+
 export type SchedulePhase = 'before' | 'during' | 'after' | 'unknown'
 
 export function schedulePhase(start: number | null, end: number | null, now: number): SchedulePhase {

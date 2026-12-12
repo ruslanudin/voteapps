@@ -16,7 +16,7 @@ export default async function Page() {
   return (
     <>
       {initialSettings ? <style dangerouslySetInnerHTML={{ __html: themeCss(initialSettings.theme) }} /> : null}
-      <ResultsPage initialSettings={initialSettings} />
+      <ResultsPage initialSettings={initialSettings} serverNow={Date.now()} />
     </>
   )
 }

@@ -1,3 +1,5 @@
+import { formatMoment, parseWibDateTime } from '@/lib/schedule'
+
 export type Candidate = {
   number: string
   president: string
@@ -68,12 +70,23 @@ export function makeRandomToken(taken: Iterable<string> = []): string {
   return fallback
 }
 
+// Status yang disimpan panitia di tab Event:
+// - draft      Draft: tidak pernah dibuka.
+// - scheduled  Terjadwal: terbuka otomatis hanya antara jam Mulai dan Selesai.
+// - active     Berlangsung: dibuka manual.
+// - closed     Ditutup: ditutup manual (selalu menang atas jadwal).
+export type ElectionStatus = 'draft' | 'scheduled' | 'active' | 'closed'
+
+// Keadaan nyata saat ini setelah status dan jadwal digabungkan.
+// "upcoming" = Terjadwal tetapi jam Mulai belum tiba.
+export type EffectiveStatus = 'draft' | 'upcoming' | 'active' | 'closed'
+
 export type ElectionSettings = {
   schoolName: string
   eventTitle: string
   startDate: string
   endDate: string
-  status: 'draft' | 'active' | 'closed'
+  status: ElectionStatus
   theme: 'violet' | 'emerald' | 'sunset' | 'ocean' | 'midnight'
   // Foto header event di halaman pemilih (supabase/foto-header-paslon.sql).
   headerPhoto?: string
@@ -81,23 +94,50 @@ export type ElectionSettings = {
 
 export const electionStorageKey = 'suarakita-election'
 
-// Surat suara hanya menerima suara saat status "active". Status "draft"
-// (belum dibuka) dan "closed" (sudah ditutup) sama-sama menutup pemilihan,
+// Gabungkan status panitia dengan jadwal Mulai/Selesai (WIB). Status manual
+// selalu menang: Berlangsung = terbuka, Ditutup/Draft = tertutup. Terjadwal
+// terbuka hanya bila "now" berada di antara Mulai dan Selesai; jadwal yang
+// kosong atau tidak masuk akal tidak pernah membuka pemilihan.
+export function effectiveStatus(
+  settings: Pick<ElectionSettings, 'status' | 'startDate' | 'endDate'> | null | undefined,
+  now: number,
+): EffectiveStatus {
+  const status = settings?.status
+  if (status === 'active' || status === 'closed' || status === 'draft') return status
+  if (status !== 'scheduled') return 'draft'
+  const start = parseWibDateTime(settings?.startDate)
+  const end = parseWibDateTime(settings?.endDate)
+  if (start === null || end === null || end <= start) return 'upcoming'
+  if (now < start) return 'upcoming'
+  if (now < end) return 'active'
+  return 'closed'
+}
+
+// Surat suara hanya menerima suara saat keadaan nyatanya "active". Draft,
+// Terjadwal sebelum jam Mulai, dan Ditutup sama-sama menutup pemilihan,
 // termasuk untuk pemilih terdaftar yang belum memakai hak suaranya.
-export function isVotingOpen(status: ElectionSettings['status'] | undefined | null): boolean {
+export function isVotingOpen(status: EffectiveStatus | undefined | null): boolean {
   return status === 'active'
 }
 
-export function votingUnavailableTitle(status: ElectionSettings['status'] | undefined | null): string {
+export function votingUnavailableTitle(status: EffectiveStatus | undefined | null): string {
   return status === 'closed' ? 'Pemilihan sudah ditutup' : 'Pemilihan belum dibuka'
 }
 
 // Pesan yang sama dipakai halaman pemilih dan notifikasi admin agar tidak
-// berbeda penjelasan antara keduanya.
-export function votingUnavailableMessage(status: ElectionSettings['status'] | undefined | null): string {
-  return status === 'closed'
-    ? 'Pemilihan sudah ditutup oleh panitia. Surat suara tidak dapat dibuka lagi, termasuk untuk pemilih terdaftar yang belum memakai hak suaranya.'
-    : 'Pemilihan belum dibuka oleh panitia. Surat suara dapat dibuka setelah panitia mengubah status pemilihan menjadi berlangsung.'
+// berbeda penjelasan antara keduanya. startDate dipakai untuk menyebut jam
+// buka otomatis pada status Terjadwal.
+export function votingUnavailableMessage(status: EffectiveStatus | undefined | null, startDate?: string): string {
+  if (status === 'closed') {
+    return 'Pemilihan sudah ditutup. Surat suara tidak dapat dibuka lagi, termasuk untuk pemilih terdaftar yang belum memakai hak suaranya.'
+  }
+  if (status === 'upcoming') {
+    const start = parseWibDateTime(startDate)
+    return start !== null
+      ? `Pemilihan akan dibuka otomatis pada ${formatMoment(start)}. Surat suara bisa dibuka setelah waktu itu.`
+      : 'Pemilihan akan dibuka otomatis sesuai jadwal panitia.'
+  }
+  return 'Pemilihan belum dibuka oleh panitia. Surat suara dapat dibuka setelah panitia membuka pemilihan.'
 }
 
 export const defaultElectionSettings: ElectionSettings = {
