@@ -156,7 +156,10 @@ export default function AdminPage() {
       void loadElection(json.token)
       return
     }
-    setLoginError('Username atau password salah.')
+    // Tampilkan pesan dari server (mis. batas percobaan atau konfigurasi
+    // ADMIN_SECRET yang belum diisi), bukan selalu "password salah".
+    const json = await response.json().catch(() => null)
+    setLoginError(typeof json?.error === 'string' ? json.error : 'Username atau password salah.')
   }
 
   async function persistReport(value: ReportSettings, token: string | null): Promise<'ok' | 'missing' | 'error'> {

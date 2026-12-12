@@ -52,10 +52,14 @@ export default function Page() {
     settings: defaultElectionSettings,
     candidates: defaultCandidates,
   })
+  // null = belum tahu, false = server pemilihan tidak bisa dihubungi sehingga
+  // halaman masih menampilkan data contoh bawaan.
+  const [serverReachable, setServerReachable] = useState<boolean | null>(null)
 
   // Menyegarkan data publik pemilihan tanpa menunggu halaman dimuat ulang.
   async function refreshElection() {
     const data = await fetchElectionData()
+    setServerReachable(Boolean(data))
     if (data) setElection(data)
   }
 
@@ -63,7 +67,9 @@ export default function Page() {
     let active = true
     const load = async () => {
       const data = await fetchElectionData()
-      if (active && data) setElection(data)
+      if (!active) return
+      setServerReachable(Boolean(data))
+      if (data) setElection(data)
     }
     void load()
     // Panel pemilih ikut terkunci sendiri bila panitia menutup pemilihan saat
@@ -114,6 +120,9 @@ export default function Page() {
     } else if (result.reason === 'invalid_token') {
       setVerified(false)
       setMessage('Token undangan tidak cocok. Periksa kembali kode 6 karakter pada surat undanganmu.')
+    } else if (result.reason === 'too_many_attempts') {
+      setVerified(false)
+      setMessage('Terlalu banyak percobaan yang salah untuk nomor ini. Tunggu 15 menit lalu coba lagi, atau hubungi panitia.')
     } else if (result.reason === 'server_error') {
       setVerified(false)
       setMessage('Server pemilihan belum siap. Hubungi panitia untuk mengaktifkan token undangan.')
@@ -147,6 +156,10 @@ export default function Page() {
       setVerified(false)
       setSelected(null)
       setMessage('Token undangan tidak cocok. Masukkan kembali NISN/NIS dan token dari surat undangan.')
+    } else if (result.reason === 'too_many_attempts') {
+      setVerified(false)
+      setSelected(null)
+      setMessage('Terlalu banyak percobaan yang salah untuk nomor ini. Tunggu 15 menit lalu coba lagi, atau hubungi panitia.')
     } else if (result.reason === 'already_voted') {
       setVerified(false)
       setMessage('Pemilih ini sudah menggunakan hak suaranya.')
@@ -163,7 +176,7 @@ export default function Page() {
         <div className="school-chip"><span className="school-dot" />{election.settings.schoolName.toUpperCase()} <ChevronRight size={14} /></div>
       </header>
 
-      <div className="prototype-note"><span className="note-dot" /><span><strong>Mode pratinjau</strong> — data siswa dan suara belum disimpan atau diverifikasi sungguhan.</span><a href="#keamanan">Pelajari batasan <ArrowRight size={13} /></a></div>
+      {serverReachable === false && <div className="prototype-note" role="status"><span className="note-dot" /><span><strong>Server pemilihan belum terhubung</strong> — data di bawah hanya contoh dan suara belum bisa dikirim. Muat ulang halaman atau hubungi panitia.</span></div>}
 
       <section className="hero" id="home">
         <div className="hero-copy"><div className="eyebrow"><span className="live-pulse" />{election.settings.eventTitle}</div><h1>Satu suara untuk<br /><em>masa depan kita.</em></h1><p>Pilih pasangan calon yang paling mewakili harapanmu. Suaramu adalah bagian dari perubahan.</p><div className="hero-meta"><span><Users size={15} /> Seluruh siswa</span><span><ShieldCheck size={15} /> Pilihan dirahasiakan</span></div></div>
@@ -180,7 +193,7 @@ export default function Page() {
         </div>
 
         <aside className="voting-panel"><div className="panel-heading"><span className="panel-icon"><Fingerprint size={18} /></span><div><h2>Hak pilihmu</h2><p>Verifikasi sebelum memilih</p></div></div>
-          {cast ? <div className="success-state"><div className="success-icon"><Check size={24} /></div><h3>Terima kasih sudah memilih!</h3><p>Suaramu sudah tercatat dalam simulasi ini. Pilihanmu bersifat rahasia.</p><div className="receipt"><span><BadgeCheck size={16} /> STATUS</span><strong>SUDAH MEMILIH</strong></div><a className="success-results" href="/hasil">Lihat realcount <ArrowRight size={14} /></a></div> : !votingOpen ? <div className="vote-closed" role="status"><div className="vote-closed-icon"><LockKeyhole size={20} /></div><h3>{votingUnavailableTitle(status)}</h3><p>{unavailableMessage}</p><a className="vote-closed-link" href="/hasil">Lihat hasil <ArrowRight size={13} /></a></div> : verified ? <div className="verified-state"><div className="verified-banner"><BadgeCheck size={17} /><span>Identitas siap</span></div><div className="student-summary"><span className="summary-label">NOMOR IDENTITAS</span><strong>{studentId.replace(/.(?=.{3})/g, '•')}</strong><small>Pastikan pasangan pilihanmu sudah benar.</small></div><div className="vote-selection"><span className="summary-label">PILIHANMU</span>{selected ? <div className="selection-value"><span className="selection-number">{selected.number}</span><strong>{selected.president}<small> & {selected.vice}</small></strong></div> : <div className="selection-empty">Pilih salah satu pasangan calon</div>}</div><button className="submit-vote" onClick={submitVote} disabled={!selected}>Kirim suara <ArrowRight size={16} /></button><button className="change-student" onClick={() => { setVerified(false); setStudentId(''); setToken(''); setMessage('') }}>Ganti identitas</button></div> : <form className="verify-form" onSubmit={verifyStudent}><p className="form-intro">Masukkan identitas sekolah dan token dari surat undangan untuk membuka surat suara.</p><label htmlFor="id-number">JENIS IDENTITAS</label><div className="id-toggle" role="group" aria-label="Pilih jenis identitas"><button type="button" className={idType === 'NISN' ? 'selected' : ''} onClick={() => setIdType('NISN')}>NISN</button><button type="button" className={idType === 'NIS' ? 'selected' : ''} onClick={() => setIdType('NIS')}>NIS</button><button type="button" className={idType === 'Manual' ? 'selected' : ''} onClick={() => setIdType('Manual')}>Manual</button></div><label htmlFor="id-number">{idType === 'Manual' ? 'NAMA / KODE PEMILIH' : `NOMOR ${idType}`}</label><input id="id-number" value={studentId} onChange={(event) => setStudentId(event.target.value)} placeholder={idType === 'NISN' ? 'Masukkan 10 digit NISN' : idType === 'NIS' ? 'Masukkan nomor induk siswa' : 'Nama atau kode dari panitia'} required autoComplete="off" /><label htmlFor="voter-token">TOKEN UNDANGAN</label><input id="voter-token" value={token} onChange={(event) => setToken(event.target.value.toUpperCase())} placeholder="6 karakter pada surat undangan" maxLength={16} spellCheck={false} required autoComplete="off" /><div className="privacy-hint"><LockKeyhole size={15} /><span>Identitas dan token undangan hanya dipakai memverifikasi hak pilih dan tidak ditampilkan ke publik.</span></div><button className="verify-button" type="submit">Lanjutkan <ArrowRight size={16} /></button>{message && <p className="form-message" role="status">{message}</p>}</form>}
+          {cast ? <div className="success-state"><div className="success-icon"><Check size={24} /></div><h3>Terima kasih sudah memilih!</h3><p>Suaramu sudah tercatat. Pilihanmu bersifat rahasia.</p><div className="receipt"><span><BadgeCheck size={16} /> STATUS</span><strong>SUDAH MEMILIH</strong></div><a className="success-results" href="/hasil">Lihat realcount <ArrowRight size={14} /></a></div> : !votingOpen ? <div className="vote-closed" role="status"><div className="vote-closed-icon"><LockKeyhole size={20} /></div><h3>{votingUnavailableTitle(status)}</h3><p>{unavailableMessage}</p><a className="vote-closed-link" href="/hasil">Lihat hasil <ArrowRight size={13} /></a></div> : verified ? <div className="verified-state"><div className="verified-banner"><BadgeCheck size={17} /><span>Identitas siap</span></div><div className="student-summary"><span className="summary-label">NOMOR IDENTITAS</span><strong>{studentId.replace(/.(?=.{3})/g, '•')}</strong><small>Pastikan pasangan pilihanmu sudah benar.</small></div><div className="vote-selection"><span className="summary-label">PILIHANMU</span>{selected ? <div className="selection-value"><span className="selection-number">{selected.number}</span><strong>{selected.president}<small> & {selected.vice}</small></strong></div> : <div className="selection-empty">Pilih salah satu pasangan calon</div>}</div><button className="submit-vote" onClick={submitVote} disabled={!selected}>Kirim suara <ArrowRight size={16} /></button><button className="change-student" onClick={() => { setVerified(false); setStudentId(''); setToken(''); setMessage('') }}>Ganti identitas</button></div> : <form className="verify-form" onSubmit={verifyStudent}><p className="form-intro">Masukkan identitas sekolah dan token dari surat undangan untuk membuka surat suara.</p><label htmlFor="id-number">JENIS IDENTITAS</label><div className="id-toggle" role="group" aria-label="Pilih jenis identitas"><button type="button" className={idType === 'NISN' ? 'selected' : ''} onClick={() => setIdType('NISN')}>NISN</button><button type="button" className={idType === 'NIS' ? 'selected' : ''} onClick={() => setIdType('NIS')}>NIS</button><button type="button" className={idType === 'Manual' ? 'selected' : ''} onClick={() => setIdType('Manual')}>Manual</button></div><label htmlFor="id-number">{idType === 'Manual' ? 'NAMA / KODE PEMILIH' : `NOMOR ${idType}`}</label><input id="id-number" value={studentId} onChange={(event) => setStudentId(event.target.value)} placeholder={idType === 'NISN' ? 'Masukkan 10 digit NISN' : idType === 'NIS' ? 'Masukkan nomor induk siswa' : 'Nama atau kode dari panitia'} required autoComplete="off" /><label htmlFor="voter-token">TOKEN UNDANGAN</label><input id="voter-token" value={token} onChange={(event) => setToken(event.target.value.toUpperCase())} placeholder="6 karakter pada surat undangan" maxLength={16} spellCheck={false} required autoComplete="off" /><div className="privacy-hint"><LockKeyhole size={15} /><span>Identitas dan token undangan hanya dipakai memverifikasi hak pilih dan tidak ditampilkan ke publik.</span></div><button className="verify-button" type="submit">Lanjutkan <ArrowRight size={16} /></button>{message && <p className="form-message" role="status">{message}</p>}</form>}
           <div className="panel-footer"><LockKeyhole size={14} /><span>Realcount hanya untuk pemilih yang sudah memilih selama pemilihan berlangsung, dan terbuka untuk umum setelah pemilihan ditutup.</span></div>
         </aside>
       </section>
