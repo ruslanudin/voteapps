@@ -15,6 +15,7 @@ import {
   isVotingOpen,
   makeRandomToken,
   normalizeToken,
+  normalizeWhatsapp,
 } from '@/lib/election'
 import { parseWibDateTime } from '@/lib/schedule'
 
@@ -27,6 +28,9 @@ type SettingsRow = {
   theme: ElectionSettings['theme']
   // Opsional: baru ada setelah supabase/foto-header-paslon.sql dijalankan.
   header_photo?: string | null
+  // Opsional: baru ada setelah supabase/kontak-panitia.sql dijalankan.
+  contact_name?: string | null
+  contact_whatsapp?: string | null
   // Kolom berita acara bersifat opsional agar tetap aman bila migrasi
   // supabase/report-settings.sql belum dijalankan.
   logo?: string | null
@@ -83,6 +87,8 @@ function mapSettings(row: SettingsRow | null): ElectionSettings {
     status: row.status,
     theme: row.theme,
     headerPhoto: row.header_photo ?? '',
+    contactName: row.contact_name ?? '',
+    contactWhatsapp: row.contact_whatsapp ?? '',
   }
 }
 
@@ -344,6 +350,9 @@ const ELECTION_STATUSES: readonly ElectionStatus[] = ['draft', 'scheduled', 'act
 const SCHEDULED_SQL_MESSAGE =
   'Status Terjadwal belum aktif di database. Jalankan supabase/status-terjadwal.sql di Supabase SQL Editor, lalu simpan ulang. Pengaturan lain belum tersimpan.'
 
+const CONTACT_SQL_MESSAGE =
+  'Kolom kontak panitia belum ada di database. Jalankan supabase/kontak-panitia.sql di Supabase SQL Editor, lalu simpan ulang. Pengaturan lain belum tersimpan.'
+
 const PHOTO_SQL_MESSAGE =
   'Kolom foto header dan foto gabungan paslon belum ada di database. Jalankan supabase/foto-header-paslon.sql di Supabase SQL Editor, lalu simpan ulang.'
 
@@ -403,6 +412,12 @@ export async function saveFullElection(input: ElectionData): Promise<void> {
     }
   }
 
+  const contactName = String(settings.contactName ?? '').trim().slice(0, 80)
+  const contactWhatsapp = normalizeWhatsapp(settings.contactWhatsapp)
+  if (contactWhatsapp === null) {
+    throw new ElectionValidationError('Nomor WhatsApp panitia tidak dikenali. Tulis seperti 0812-3456-7890, atau kosongkan.')
+  }
+
   const settingsRow: Record<string, unknown> = {
     id: 1,
     school_name: settings.schoolName,
@@ -412,8 +427,18 @@ export async function saveFullElection(input: ElectionData): Promise<void> {
     status: settings.status,
     theme: settings.theme,
     header_photo: settings.headerPhoto || null,
+    contact_name: contactName || null,
+    contact_whatsapp: contactWhatsapp || null,
   }
   let { error: settingsError } = await db.from('settings').upsert(settingsRow)
+  // Database yang belum menjalankan supabase/kontak-panitia.sql belum punya
+  // kolom kontak: simpan tanpa kolom itu bila kontaknya kosong.
+  if (settingsError && isMissingColumn(settingsError.message, ['contact_name', 'contact_whatsapp'])) {
+    if (contactName || contactWhatsapp) throw new ElectionValidationError(CONTACT_SQL_MESSAGE)
+    delete settingsRow.contact_name
+    delete settingsRow.contact_whatsapp
+    ;({ error: settingsError } = await db.from('settings').upsert(settingsRow))
+  }
   // Database yang belum menjalankan supabase/foto-header-paslon.sql belum
   // punya kolom foto header: simpan tanpa kolom itu bila fotonya kosong.
   if (settingsError && isMissingColumn(settingsError.message, ['header_photo'])) {
